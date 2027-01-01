@@ -8,6 +8,16 @@
  * 命令: install | restore | status | theme <name> | list
  * 无参数进入交互菜单。
  * 客户端内: 右下角 🎨 按钮 -> 弹框切换主题, 含"一键恢复原版"。
+ *
+ * Copyright (C) 2027 Gemini Customizer contributors
+ * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+ *
+ * Licensed under the PolyForm Noncommercial License 1.0.0:
+ * noncommercial use permitted (personal study, research, hobby),
+ * commercial use prohibited. See the LICENSE file for full terms:
+ * <https://polyformproject.org/licenses/noncommercial/1.0.0>
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
  */
 const fs = require('fs');
 const crypto = require('crypto');
