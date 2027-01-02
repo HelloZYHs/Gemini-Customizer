@@ -17,12 +17,29 @@ Single file, zero npm dependencies, reusable across machines.
 
 ```
 gemini-custom.cmd install      # Patch: flip asar integrity fuse + inject hook + write theme
-gemini-custom.cmd status       # Show patch / fuse / theme status
+gemini-custom.cmd status       # Show patch / fuse / theme / font / background status
 gemini-custom.cmd list         # List built-in themes
 gemini-custom.cmd theme ocean  # Switch background theme (deepspace/amoled/ocean/forest/aurora/paper), applies instantly to open windows
 gemini-custom.cmd restore      # One-click restore to stock (asar + exe fully reverted, fuse re-enabled)
 gemini-custom.cmd              # No arguments: interactive menu
+
+# Font configuration
+gemini-custom.cmd font                           # Show current font settings
+gemini-custom.cmd font family "Microsoft YaHei"  # Set font family (default = follow client)
+gemini-custom.cmd font size 110                  # Font zoom 80-130 (%)
+gemini-custom.cmd font line 1.6                  # Line height 1.0-2.2
+gemini-custom.cmd font reset                     # Reset font settings
+
+# Custom background image (independent of themes)
+gemini-custom.cmd bg <image-path>                # Set background image; flags: --opacity 0-100 --blur 0-20 --fit cover|contain
+gemini-custom.cmd bg opacity 60                  # Background image opacity 0-100%
+gemini-custom.cmd bg blur 6                      # Background blur 0-20px
+gemini-custom.cmd bg fit cover                   # Fit mode: cover / contain
+gemini-custom.cmd bg off                         # Clear background image
+gemini-custom.cmd bg                             # Show current background settings
 ```
+
+The no-argument interactive menu adds `6) Font settings` and `7) Background image settings`.
 
 You can also copy the entire `gemini-customizer` folder to any machine and run it
 directly — the tool locates `%LOCALAPPDATA%\Google\Gemini\app-<version>` automatically
@@ -32,10 +49,28 @@ and is not bound to any machine-specific path.
 
 After installing, launch Gemini and a **🎨 button** appears in the bottom-right corner:
 
-- Click it to open the theme panel; click a swatch to switch the background instantly (no restart)
-- The choice is persisted to `custom-ui.css` and survives restarts
+- Click it to open the settings panel, split into **Theme / Font / Background image** sections (scrollable)
+- Theme: click a swatch to switch the background instantly (no restart)
+- Font: font family (free-form installed font name), font zoom, line height — live preview and auto-persisted
+- Background image: click "Select image" (or drop an image) to set a custom background, with
+  opacity, blur and cover/contain fit; "Clear background" restores the theme background
+- All choices are persisted automatically and survive restarts
 - **One-click restore to stock** at the bottom of the panel: live-reverts asar + exe;
   restart returns you to the official client
+
+## Custom Font & Background Image
+
+- Font settings are stored in `%LOCALAPPDATA%\Google\Gemini\custom-ui-settings.json`:
+  - Font family overrides UI text font (icon fonts are excluded; code blocks stay monospace)
+  - Line height applies to text elements
+  - Font zoom uses Electron native page zoom (same as browser zoom; stable and layout-safe)
+- The background image is independent of themes: when enabled it replaces the current theme
+  background (a fixed dark `#0b0d12` base shows through when opacity < 100%), while the theme
+  still controls surface styles; turning the background off restores the theme background.
+  - The image is copied to `%LOCALAPPDATA%\Google\Gemini\custom-ui-bg.img`, independent of its original path
+  - Images picked in the panel are compressed to max 2560px WebP/JPEG; CLI supports jpg/png/webp/gif/bmp (≤25MB)
+  - Compatible with light/dark adaptive inversion: the background image keeps its original colors
+  - Switching themes keeps the background image
 
 ## Built-in Themes
 
@@ -62,9 +97,10 @@ After installing, launch Gemini and a **🎨 button** appears in the bottom-righ
    `invert + hue-rotate(180deg)` filter, theme colors pre-compensated through a hue
    matrix; images/videos/canvas/panels double-inverted back). So each theme's signature
    colors render correctly whether the client itself is in light or dark mode.
-4. The hook polls `window.__geminiThemePersist` / `__geminiRestoreRequest` every 1.5s to
-   persist theme choices and run in-app restore; it also watches `custom-ui.css` for
-   changes, so a CLI `theme` switch applies instantly to already-open windows, no restart.
+4. The hook polls `window.__geminiThemePersist` / `__geminiRestoreRequest` / font and
+   background settings every 1.5s to persist choices and run in-app restore; it also
+   watches `custom-ui.css` and `custom-ui-settings.json`, so CLI `theme` / `font` / `bg`
+   changes apply instantly to already-open windows, no restart.
 5. First `install` automatically backs up `app.asar.orig` / `Gemini.exe.orig`
    (reuses an existing `.bak` if present).
 
@@ -73,6 +109,8 @@ After installing, launch Gemini and a **🎨 button** appears in the bottom-righ
 - **After a Gemini auto-update** (installed into a new `app-<new-version>` directory)
   the patch is fully invalidated: just run `install` again (it auto-detects the new
   version directory and re-backs-up).
+- Upgrading from an older version of this tool also requires re-running `install`
+  to refresh the injected hook (font / background features rely on the new hook).
 - `install` / `restore` taskkill Gemini first.
 - Runtime log: `%LOCALAPPDATA%\Google\Gemini\custom-ui.log`.
 - The in-app "one-click restore to stock" renames the running `Gemini.exe` to

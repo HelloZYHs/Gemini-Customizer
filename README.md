@@ -16,12 +16,29 @@ English version: [README.en.md](README.en.md)
 
 ```
 gemini-custom.cmd install      # 打补丁: 关 asar 完整性 fuse + 注入 hook + 写主题
-gemini-custom.cmd status       # 查看补丁 / fuse / 主题状态
+gemini-custom.cmd status       # 查看补丁 / fuse / 主题 / 字体 / 背景状态
 gemini-custom.cmd list         # 列出内置主题
 gemini-custom.cmd theme ocean  # 切换背景主题 (deepspace/amoled/ocean/forest/aurora/paper)，已打开窗口即时生效
 gemini-custom.cmd restore      # 一键恢复原版 (asar + exe 全部还原, fuse 恢复开启)
 gemini-custom.cmd              # 无参数进入交互菜单
+
+# 字体配置
+gemini-custom.cmd font                           # 查看当前字体配置
+gemini-custom.cmd font family "Microsoft YaHei"  # 设置字体族 (default 恢复跟随客户端)
+gemini-custom.cmd font size 110                  # 字号缩放 80-130 (%)
+gemini-custom.cmd font line 1.6                  # 行高 1.0-2.2
+gemini-custom.cmd font reset                     # 恢复字体默认配置
+
+# 自定义背景图片 (独立于主题)
+gemini-custom.cmd bg <图片路径>                  # 设置背景图, 可加 --opacity 0-100 --blur 0-20 --fit cover|contain
+gemini-custom.cmd bg opacity 60                  # 背景图片透明度 0-100%
+gemini-custom.cmd bg blur 6                      # 背景模糊 0-20px
+gemini-custom.cmd bg fit cover                   # 显示方式 cover(铺满) / contain(适应)
+gemini-custom.cmd bg off                         # 清除背景图片
+gemini-custom.cmd bg                             # 查看当前背景配置
 ```
+
+无参数交互菜单对应新增 `6) 字体设置` 与 `7) 背景图设置`。
 
 也可以把整个 `gemini-customizer` 文件夹拷到任何电脑直接运行 —— 工具自动定位
 `%LOCALAPPDATA%\Google\Gemini\app-<版本>`，不绑定本机路径。
@@ -30,9 +47,26 @@ gemini-custom.cmd              # 无参数进入交互菜单
 
 安装后启动 Gemini，窗口右下角出现 **🎨 按钮**：
 
-- 点击弹出主题面板，点色卡即时切换背景（无需重启）
-- 选择自动持久化到 `custom-ui.css`，重启后保持
+- 点击弹出设置面板，分为 **主题 / 字体 / 背景图片** 三个区块（面板可滚动）
+- 主题：点色卡即时切换背景（无需重启）
+- 字体：字体族（可手填任意已安装字体名）、字号缩放、行高，均实时预览并自动持久化
+- 背景图片：点击「选择图片」（或拖入图片）设置自定义背景，支持透明度、模糊、铺满/适应；
+  「清除背景」恢复当前主题背景
+- 所有选择自动持久化，重启后保持
 - 面板底部 **一键恢复原版**：活体还原 asar + exe，重启即回到官方原版
+
+## 自定义字体与背景图片
+
+- 字体配置保存在 `%LOCALAPPDATA%\Google\Gemini\custom-ui-settings.json`：
+  - 字体族覆盖界面文本字体（排除图标字体，代码块保留等宽字体）
+  - 行高作用于文本元素
+  - 字号缩放通过 Electron 原生页面缩放实现（等同浏览器缩放，稳定不破坏布局）
+- 背景图片独立于主题，启用后会替换当前主题背景（使用固定深色底 `#0b0d12` 托底，
+  透明度低于 100% 时露出深色底），主题仍继续控制控件表面样式；关闭背景图后恢复主题背景。
+  - 图片复制保存为 `%LOCALAPPDATA%\Google\Gemini\custom-ui-bg.img`，不依赖原文件路径
+  - 面板选择图片会自动压缩到最长边 2560px 的 WebP/JPEG；CLI 支持 jpg/png/webp/gif/bmp（≤25MB）
+  - 与客户端明暗模式自适应反色兼容，背景图片保持原色不变
+  - 切换主题时背景图片保留
 
 ## 内置主题
 
@@ -56,15 +90,16 @@ gemini-custom.cmd              # 无参数进入交互菜单
    实际明暗，与主题不一致时自动使用预反色变体（`invert + hue-rotate(180deg)` 全局滤镜，
    主题色经色相矩阵预补偿；图片/视频/画布/面板二次反转还原）。因此无论客户端本身是浅色还是
    深色模式，各主题的特征色都能正确显示。
-4. hook 每 1.5s 轮询页面 `window.__geminiThemePersist` / `__geminiRestoreRequest`，
-   持久化主题选择、执行应用内恢复；同时监听 `custom-ui.css` 变化，CLI `theme` 切换后
-   已打开的窗口即时生效，无需重启。
+4. hook 每 1.5s 轮询页面 `window.__geminiThemePersist` / `__geminiRestoreRequest` /
+   字体与背景设置，持久化选择、执行应用内恢复；同时监听 `custom-ui.css` 与
+   `custom-ui-settings.json` 变化，CLI `theme` / `font` / `bg` 修改后已打开的窗口即时生效。
 5. 首次 install 自动备份 `app.asar.orig` / `Gemini.exe.orig`（已有 `.bak` 则沿用）。
 
 ## 注意
 
 - **Gemini 自动更新后**（安装到新的 `app-<新版本>` 目录）补丁全部失效：
   重新跑一次 `install` 即可（会自动识别新版本目录并重新备份）。
+- 从旧版本工具升级后同样需要重新跑一次 `install`，以更新注入的 hook（字体 / 背景功能依赖新 hook）。
 - `install` / `restore` 会先 taskkill Gemini。
 - 运行日志: `%LOCALAPPDATA%\Google\Gemini\custom-ui.log`。
 - 应用内「一键恢复原版」会把正在运行的 `Gemini.exe` 重命名为 `Gemini.exe.restored-<时间戳>`
