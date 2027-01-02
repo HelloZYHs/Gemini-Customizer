@@ -37,6 +37,9 @@ gemini-custom.cmd bg blur 6                      # Background blur 0-20px
 gemini-custom.cmd bg fit cover                   # Fit mode: cover / contain
 gemini-custom.cmd bg off                         # Clear background image
 gemini-custom.cmd bg                             # Show current background settings
+
+# Renderer command backdoor (diagnostics / automation)
+gemini-custom.cmd cmd "<JS expression>"           # Writes custom-ui-cmd.json; the client evaluates it once in the renderer within 1.5s (result logged as cmd exec)
 ```
 
 The no-argument interactive menu adds `6) Font settings` and `7) Background image settings`.
@@ -99,10 +102,21 @@ After installing, launch Gemini and a **🎨 button** appears in the bottom-righ
    colors render correctly whether the client itself is in light or dark mode.
 4. The hook polls `window.__geminiThemePersist` / `__geminiRestoreRequest` / font and
    background settings every 1.5s to persist choices and run in-app restore; it also
-   watches `custom-ui.css` and `custom-ui-settings.json`, so CLI `theme` / `font` / `bg`
-   changes apply instantly to already-open windows, no restart.
-5. First `install` automatically backs up `app.asar.orig` / `Gemini.exe.orig`
+   watches `custom-ui.css`, `custom-ui-settings.json` and the background image, so CLI
+   `theme` / `font` / `bg` changes apply instantly to already-open windows, no restart.
+   Harvesting is race-guarded: settings/theme are written to disk only when they truly
+   changed in this webview, and the css file only when its content differs — so secondary
+   webviews (mini / top_bar) can't overwrite freshly written config with stale state.
+5. The `custom-ui-cmd.json` backdoor: its content is evaluated once as a JS expression in
+   the renderer and the file is deleted afterwards (for diagnostics/automation that drives
+   real event handlers); the return value or error is logged as `cmd exec wc=<id> OK|ERR ...`.
+6. First `install` automatically backs up `app.asar.orig` / `Gemini.exe.orig`
    (reuses an existing `.bak` if present).
+7. Hook v8 is generated programmatically from the `custom-ui/` source tree (11 modules) and
+   inlined into the single-file deliverable: main-process bridge, config schema, theme
+   registry and renderer payload all share one source; `normalizeSettings` and the renderer
+   `mergeSettings` share the same schema (SSOT); theme css is generated from token templates,
+   with `/* THEME: <name> */` as the on-disk theme SSOT.
 
 ## Notes
 
@@ -113,6 +127,9 @@ After installing, launch Gemini and a **🎨 button** appears in the bottom-righ
   to refresh the injected hook (font / background features rely on the new hook).
 - `install` / `restore` taskkill Gemini first.
 - Runtime log: `%LOCALAPPDATA%\Google\Gemini\custom-ui.log`.
+- The `custom-ui-cmd.json` backdoor file is executed once by the first polling renderer and
+  then deleted (only one execution even with multiple webviews); the expression must be a
+  single JS expression, e.g. `document.title` or an IIFE.
 - The in-app "one-click restore to stock" renames the running `Gemini.exe` to
   `Gemini.exe.restored-<timestamp>` then copies the stock version back
   (you can delete that file manually to free space).

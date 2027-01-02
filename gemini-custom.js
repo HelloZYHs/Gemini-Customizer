@@ -6,7 +6,7 @@
  * 自动定位 %LOCALAPPDATA%\Google\Gemini\app-<版本>。
  *
  * 命令: install | restore | status | theme <name> | list
- *       font ... | bg ...
+ *       font ... | bg ... | cmd "<js>"
  * 无参数进入交互菜单。
  * 客户端内: 右下角 🎨 按钮 -> 弹框切换主题 / 字体 / 背景图, 含"一键恢复原版"。
  *
@@ -27,103 +27,10 @@ const { execFileSync } = require('child_process');
 
 const BS = String.fromCharCode(92); // backslash, 避免转义陷阱
 
-// 页面不透明表面适配 (DOM probe 实证: input-area-v2/.mini-input-area=rgb(30,31,32),
-// .mdc-button=rgba(255,255,255,.12), .gem-segmented-button-row-slider=rgb(51,53,55), chat-spark-toggle=#000)
-// 注意: gem-segmented-button-row-slider 是 div 的 class (DOM probe 实证), 非自定义元素
-const SURFACE_DARK = 'input-area-v2,.mini-input-area{background:rgba(255,255,255,.07)!important;}mat-button,.mdc-button{background:rgba(255,255,255,.10)!important;}.mat-ripple{background:rgba(255,255,255,.08)!important;}.gem-segmented-button-row-slider{background:rgba(255,255,255,.12)!important;}chat-spark-toggle{background:transparent!important;}';
+// ============================ 主题注册表 (由 custom-ui/themes.cjs buildThemeRegistry() 生成, 勿手改) ============================
+const THEMES = {"deepspace":{"label":"深空暗夜","swatch":"linear-gradient(135deg,#0b0d12 0%,#1b1030 100%)","dark":true,"css":"html,body{background:#0b0d12!important;background-image:radial-gradient(1100px 600px at 75% -10%,rgba(124,58,237,.16),transparent 60%),radial-gradient(900px 500px at 5% 115%,rgba(56,189,248,.10),transparent 60%)!important;background-attachment:fixed!important;}input-area-v2,.mini-input-area{background:rgba(255,255,255,.07)!important;}mat-button,.mdc-button{background:rgba(255,255,255,.10)!important;}.mat-ripple{background:rgba(255,255,255,.08)!important;}.gem-segmented-button-row-slider{background:rgba(255,255,255,.12)!important;}chat-spark-toggle{background:transparent!important;}","cssInv":"html{filter:invert(1) hue-rotate(180deg)!important;}html,body{background:#f0f2f7!important;background-image:radial-gradient(1100px 600px at 75% -10%,rgba(209,143,255,.16),transparent 60%),radial-gradient(900px 500px at 5% 115%,rgba(0,114,173,.10),transparent 60%)!important;background-attachment:fixed!important;}input-area-v2,.mini-input-area{background:rgba(0,0,0,.07)!important;}mat-button,.mdc-button{background:rgba(0,0,0,.10)!important;}.mat-ripple{background:rgba(0,0,0,.08)!important;}.gem-segmented-button-row-slider{background:rgba(0,0,0,.12)!important;}chat-spark-toggle{background:transparent!important;}html img,html video,html canvas,html #gemini-theme-btn,html #gemini-theme-panel{filter:invert(1) hue-rotate(180deg)!important;}html::after{content:\"\";position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:2147483640;pointer-events:none;background:radial-gradient(1100px 600px at 75% -10%,rgba(209,143,255,.20),transparent 60%),radial-gradient(900px 500px at 5% 115%,rgba(0,114,173,.14),transparent 60%)!important;}","tokDark":{"base":"#0b0d12","image":"radial-gradient(1100px 600px at 75% -10%,rgba(124,58,237,.16),transparent 60%),radial-gradient(900px 500px at 5% 115%,rgba(56,189,248,.10),transparent 60%)","surfaceInput":"rgba(255,255,255,.07)","surfaceButton":"rgba(255,255,255,.10)"},"tokInv":{"base":"#f0f2f7","image":"radial-gradient(1100px 600px at 75% -10%,rgba(209,143,255,.16),transparent 60%),radial-gradient(900px 500px at 5% 115%,rgba(0,114,173,.10),transparent 60%)","surfaceInput":"rgba(0,0,0,.07)","surfaceButton":"rgba(0,0,0,.10)"}},"amoled":{"label":"AMOLED 纯黑","swatch":"linear-gradient(135deg,#000000,#0a0a0a)","dark":true,"css":"html,body{background:#000!important;}input-area-v2,.mini-input-area{background:rgba(255,255,255,.07)!important;}mat-button,.mdc-button{background:rgba(255,255,255,.10)!important;}.mat-ripple{background:rgba(255,255,255,.08)!important;}.gem-segmented-button-row-slider{background:rgba(255,255,255,.12)!important;}chat-spark-toggle{background:transparent!important;}","cssInv":"html{filter:invert(1) hue-rotate(180deg)!important;}html,body{background:#ffffff!important;}input-area-v2,.mini-input-area{background:rgba(0,0,0,.07)!important;}mat-button,.mdc-button{background:rgba(0,0,0,.10)!important;}.mat-ripple{background:rgba(0,0,0,.08)!important;}.gem-segmented-button-row-slider{background:rgba(0,0,0,.12)!important;}chat-spark-toggle{background:transparent!important;}html img,html video,html canvas,html #gemini-theme-btn,html #gemini-theme-panel{filter:invert(1) hue-rotate(180deg)!important;}","tokDark":{"base":"#000","image":"none","surfaceInput":"rgba(255,255,255,.07)","surfaceButton":"rgba(255,255,255,.10)"},"tokInv":{"base":"#ffffff","image":"none","surfaceInput":"rgba(0,0,0,.07)","surfaceButton":"rgba(0,0,0,.10)"}},"ocean":{"label":"深海之蓝","swatch":"linear-gradient(135deg,#04263a,#0a4a6b)","dark":true,"css":"html,body{background:linear-gradient(160deg,#04263a 0%,#073350 50%,#0a4a6b 100%)!important;background-attachment:fixed!important;}input-area-v2,.mini-input-area{background:rgba(255,255,255,.07)!important;}mat-button,.mdc-button{background:rgba(255,255,255,.10)!important;}.mat-ripple{background:rgba(255,255,255,.08)!important;}.gem-segmented-button-row-slider{background:rgba(255,255,255,.12)!important;}chat-spark-toggle{background:transparent!important;}","cssInv":"html{filter:invert(1) hue-rotate(180deg)!important;}html,body{background:linear-gradient(160deg,#c3e5f9 0%,#afdbf8 50%,#8ccced 100%)!important;background-attachment:fixed!important;}input-area-v2,.mini-input-area{background:rgba(0,0,0,.07)!important;}mat-button,.mdc-button{background:rgba(0,0,0,.10)!important;}.mat-ripple{background:rgba(0,0,0,.08)!important;}.gem-segmented-button-row-slider{background:rgba(0,0,0,.12)!important;}chat-spark-toggle{background:transparent!important;}html img,html video,html canvas,html #gemini-theme-btn,html #gemini-theme-panel{filter:invert(1) hue-rotate(180deg)!important;}html::after{content:\"\";position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:2147483640;pointer-events:none;background:linear-gradient(160deg,rgba(195,229,249,.55) 0%,rgba(175,219,248,.55) 50%,rgba(140,204,237,.55) 100%)!important;}","tokDark":{"base":"linear-gradient(160deg,#04263a 0%,#073350 50%,#0a4a6b 100%)","image":"none","surfaceInput":"rgba(255,255,255,.07)","surfaceButton":"rgba(255,255,255,.10)"},"tokInv":{"base":"linear-gradient(160deg,#c3e5f9 0%,#afdbf8 50%,#8ccced 100%)","image":"none","surfaceInput":"rgba(0,0,0,.07)","surfaceButton":"rgba(0,0,0,.10)"}},"forest":{"label":"森林苔绿","swatch":"linear-gradient(160deg,#0c1f16,#1d3a2a)","dark":true,"css":"html,body{background:linear-gradient(160deg,#0c1f16 0%,#12291d 50%,#1d3a2a 100%)!important;background-attachment:fixed!important;}input-area-v2,.mini-input-area{background:rgba(255,255,255,.07)!important;}mat-button,.mdc-button{background:rgba(255,255,255,.10)!important;}.mat-ripple{background:rgba(255,255,255,.08)!important;}.gem-segmented-button-row-slider{background:rgba(255,255,255,.12)!important;}chat-spark-toggle{background:transparent!important;}","cssInv":"html{filter:invert(1) hue-rotate(180deg)!important;}html,body{background:linear-gradient(160deg,#d6e9e0 0%,#cbe2d6 50%,#b7d4c4 100%)!important;background-attachment:fixed!important;}input-area-v2,.mini-input-area{background:rgba(0,0,0,.07)!important;}mat-button,.mdc-button{background:rgba(0,0,0,.10)!important;}.mat-ripple{background:rgba(0,0,0,.08)!important;}.gem-segmented-button-row-slider{background:rgba(0,0,0,.12)!important;}chat-spark-toggle{background:transparent!important;}html img,html video,html canvas,html #gemini-theme-btn,html #gemini-theme-panel{filter:invert(1) hue-rotate(180deg)!important;}html::after{content:\"\";position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:2147483640;pointer-events:none;background:linear-gradient(160deg,rgba(214,233,224,.55) 0%,rgba(203,226,214,.55) 50%,rgba(183,212,196,.55) 100%)!important;}","tokDark":{"base":"linear-gradient(160deg,#0c1f16 0%,#12291d 50%,#1d3a2a 100%)","image":"none","surfaceInput":"rgba(255,255,255,.07)","surfaceButton":"rgba(255,255,255,.10)"},"tokInv":{"base":"linear-gradient(160deg,#d6e9e0 0%,#cbe2d6 50%,#b7d4c4 100%)","image":"none","surfaceInput":"rgba(0,0,0,.07)","surfaceButton":"rgba(0,0,0,.10)"}},"aurora":{"label":"极光紫霞","swatch":"linear-gradient(135deg,#150f2e,#3b1d5e)","dark":true,"css":"html,body{background:#150f2e!important;background-image:radial-gradient(1000px 500px at 20% -10%,rgba(168,85,247,.20),transparent 60%),radial-gradient(800px 450px at 90% 110%,rgba(45,212,191,.14),transparent 60%)!important;background-attachment:fixed!important;}input-area-v2,.mini-input-area{background:rgba(255,255,255,.07)!important;}mat-button,.mdc-button{background:rgba(255,255,255,.10)!important;}.mat-ripple{background:rgba(255,255,255,.08)!important;}.gem-segmented-button-row-slider{background:rgba(255,255,255,.12)!important;}chat-spark-toggle{background:transparent!important;}","cssInv":"html{filter:invert(1) hue-rotate(180deg)!important;}html,body{background:#efe9ff!important;background-image:radial-gradient(1000px 500px at 20% -10%,rgba(194,111,255,.20),transparent 60%),radial-gradient(800px 450px at 90% 110%,rgba(0,117,96,.14),transparent 60%)!important;background-attachment:fixed!important;}input-area-v2,.mini-input-area{background:rgba(0,0,0,.07)!important;}mat-button,.mdc-button{background:rgba(0,0,0,.10)!important;}.mat-ripple{background:rgba(0,0,0,.08)!important;}.gem-segmented-button-row-slider{background:rgba(0,0,0,.12)!important;}chat-spark-toggle{background:transparent!important;}html img,html video,html canvas,html #gemini-theme-btn,html #gemini-theme-panel{filter:invert(1) hue-rotate(180deg)!important;}html::after{content:\"\";position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:2147483640;pointer-events:none;background:radial-gradient(1000px 500px at 20% -10%,rgba(194,111,255,.24),transparent 60%),radial-gradient(800px 450px at 90% 110%,rgba(0,117,96,.17),transparent 60%)!important;}","tokDark":{"base":"#150f2e","image":"radial-gradient(1000px 500px at 20% -10%,rgba(168,85,247,.20),transparent 60%),radial-gradient(800px 450px at 90% 110%,rgba(45,212,191,.14),transparent 60%)","surfaceInput":"rgba(255,255,255,.07)","surfaceButton":"rgba(255,255,255,.10)"},"tokInv":{"base":"#efe9ff","image":"radial-gradient(1000px 500px at 20% -10%,rgba(194,111,255,.20),transparent 60%),radial-gradient(800px 450px at 90% 110%,rgba(0,117,96,.14),transparent 60%)","surfaceInput":"rgba(0,0,0,.07)","surfaceButton":"rgba(0,0,0,.10)"}},"paper":{"label":"暖白纸张","swatch":"linear-gradient(135deg,#f6f1e7,#efe6d8)","dark":false,"css":"html{filter:sepia(.42) brightness(1.03)!important;}html,body{background:#f6f1e7!important;background-image:linear-gradient(160deg,#faf6ee 0%,#f2ead9 100%)!important;background-attachment:fixed!important;}","cssInv":"html{filter:invert(1) hue-rotate(180deg)!important;}html,body{background:#120d03!important;background-image:linear-gradient(160deg,#0c0800 0%,#1c1403 100%)!important;background-attachment:fixed!important;}html img,html video,html canvas,html #gemini-theme-btn,html #gemini-theme-panel{filter:invert(1) hue-rotate(180deg)!important;}","tokDark":{"base":"#f6f1e7","image":"linear-gradient(160deg,#faf6ee 0%,#f2ead9 100%)","surfaceInput":"rgba(0,0,0,.07)","surfaceButton":"rgba(0,0,0,.10)"},"tokInv":{"base":"#120d03","image":"linear-gradient(160deg,#0c0800 0%,#1c1403 100%)","surfaceInput":"rgba(255,255,255,.07)","surfaceButton":"rgba(255,255,255,.10)"}}};
 
-// dark: 主题的自然形态是否为深色 (供渲染端判断是否需要反色适配客户端明暗)
-// 所有 css 写"自然形态"(深色主题=深色, paper=浅色); 若客户端自身明暗与主题相反, 用 invertVariant() 预反色 + 全局 filter。
-const THEMES = {
-  deepspace: {
-    label: '深空暗夜',
-    dark: true,
-    base: '#0b0d12',
-    swatch: 'linear-gradient(135deg,#0b0d12 0%,#1b1030 100%)',
-    tint: 'radial-gradient(1100px 600px at 75% -10%,rgba(124,58,237,.20),transparent 60%),radial-gradient(900px 500px at 5% 115%,rgba(56,189,248,.14),transparent 60%)',
-    css: 'html,body{background:#0b0d12!important;background-image:radial-gradient(1100px 600px at 75% -10%,rgba(124,58,237,.16),transparent 60%),radial-gradient(900px 500px at 5% 115%,rgba(56,189,248,.10),transparent 60%)!important;background-attachment:fixed!important;}' + SURFACE_DARK,
-  },
-  amoled: {
-    label: 'AMOLED 纯黑',
-    dark: true,
-    base: '#000000',
-    swatch: 'linear-gradient(135deg,#000000,#0a0a0a)',
-    css: 'html,body{background:#000!important;}' + SURFACE_DARK,
-  },
-  ocean: {
-    label: '深海之蓝',
-    dark: true,
-    base: '#04263a',
-    swatch: 'linear-gradient(135deg,#04263a,#0a4a6b)',
-    tint: 'linear-gradient(160deg,rgba(4,38,58,.55) 0%,rgba(7,51,80,.55) 50%,rgba(10,74,107,.55) 100%)',
-    css: 'html,body{background:linear-gradient(160deg,#04263a 0%,#073350 50%,#0a4a6b 100%)!important;background-attachment:fixed!important;}' + SURFACE_DARK,
-  },
-  forest: {
-    label: '森林苔绿',
-    dark: true,
-    base: '#0c1f16',
-    swatch: 'linear-gradient(160deg,#0c1f16,#1d3a2a)',
-    tint: 'linear-gradient(160deg,rgba(12,31,22,.55) 0%,rgba(18,41,29,.55) 50%,rgba(29,58,42,.55) 100%)',
-    css: 'html,body{background:linear-gradient(160deg,#0c1f16 0%,#12291d 50%,#1d3a2a 100%)!important;background-attachment:fixed!important;}' + SURFACE_DARK,
-  },
-  aurora: {
-    label: '极光紫霞',
-    dark: true,
-    base: '#150f2e',
-    swatch: 'linear-gradient(135deg,#150f2e,#3b1d5e)',
-    tint: 'radial-gradient(1000px 500px at 20% -10%,rgba(168,85,247,.24),transparent 60%),radial-gradient(800px 450px at 90% 110%,rgba(45,212,191,.17),transparent 60%)',
-    css: 'html,body{background:#150f2e!important;background-image:radial-gradient(1000px 500px at 20% -10%,rgba(168,85,247,.20),transparent 60%),radial-gradient(800px 450px at 90% 110%,rgba(45,212,191,.14),transparent 60%)!important;background-attachment:fixed!important;}' + SURFACE_DARK,
-  },
-  paper: {
-    label: '暖白纸张',
-    dark: false,
-    base: '#f6f1e7',
-    swatch: 'linear-gradient(135deg,#f6f1e7,#efe6d8)',
-    // 浅色自然形态: 暖色纸面 + sepia 泛黄滤镜; 若客户端是深色则由 invertVariant 反成浅色
-    css: 'html{filter:sepia(.42) brightness(1.03)!important;}html,body{background:#f6f1e7!important;background-image:linear-gradient(160deg,#faf6ee 0%,#f2ead9 100%)!important;background-attachment:fixed!important;}',
-  },
-};
-// 预反色: 显示层 filter = invert(1) hue-rotate(180deg), 故 painted = invert(hue180(目标色))
-function preInvertColor(r, g, b) {
-  const R = -0.574 * r + 1.430 * g + 0.144 * b;
-  const G = 0.426 * r + 0.430 * g + 0.144 * b;
-  const B = 0.426 * r + 1.430 * g - 0.856 * b;
-  const c = [R, G, B].map(v => Math.max(0, Math.min(255, 255 - v)));
-  return c.map(v => Math.round(v));
-}
-function invertColors(css) {
-  const hex2 = (h) => {
-    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-    const n = parseInt(h, 16);
-    const c = preInvertColor((n >> 16) & 255, (n >> 8) & 255, n & 255);
-    return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
-  };
-  return css
-    .replace(/#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g, (m, h) => hex2(h))
-    .replace(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)/g, (m, r, g, b, a) => {
-      const c = preInvertColor(+r, +g, +b);
-      return 'rgba(' + c.join(',') + (a !== undefined ? ',' + a : '') + ')';
-    });
-}
-function invertVariant(css, tint) {
-  const base = css.replace(/html\{filter:[^}]*\}/g, '');
-  let out = 'html{filter:invert(1) hue-rotate(180deg)!important;}' + invertColors(base) +
-    'html img,html video,html canvas,html #gemini-theme-btn,html #gemini-theme-panel{filter:invert(1) hue-rotate(180deg)!important;}';
-  if (tint) out += 'html::after{content:"";position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:2147483640;pointer-events:none;background:' + invertColors(tint) + '!important;}';
-  return out;
-}
-function themePayload() {
-  const out = {};
-  for (const [k, t] of Object.entries(THEMES)) {
-    out[k] = { label: t.label, swatch: t.swatch, dark: !!t.dark, base: t.base, css: t.css, cssInv: invertVariant(t.css, t.tint) };
-  }
-  return out;
-}
 const DEFAULT_THEME = 'deepspace';
-const DEFAULT_SETTINGS = {
-  font: { family: '', size: 100, lineHeight: 1.5 },
-  background: { enabled: false, mime: '', name: '', opacity: 100, blur: 0, fit: 'cover' },
-};
 const HOOK_START = '// === custom-ui hook (injected) ===';
 const HOOK_END_ANCHOR = 'var oz=Object.create';
 const FUSE_SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
@@ -170,6 +77,7 @@ function paths(info) {
     log: info.base + '/custom-ui.log',
     settings: info.base + '/custom-ui-settings.json',
     bg: info.base + '/custom-ui-bg.img',
+    cmd: info.base + '/custom-ui-cmd.json',
   };
 }
 
@@ -188,35 +96,89 @@ function writeCss(cssPath, name) {
   fs.writeFileSync(cssPath, body, 'utf8');
   return body;
 }
-// ============================ 字体 / 背景设置 ============================
-function clampNum(v, min, max, def) {
-  const n = +v;
-  if (!isFinite(n)) return def;
-  return n < min ? min : (n > max ? max : n);
-}
+// ============================ 设置 SSOT (内联自 custom-ui/config.cjs, 勿手改) ============================
+// 配置 SSOT：schema/范围/默认值只定义一次。
+// 主进程 normalizeSettings 与渲染端 mergeSettings（buildMergeSource 生成源码）共用同一份 schema。
+const FONT = {
+  family:     { max: 80 },
+  size:       { min: 80, max: 130, def: 100 },
+  lineHeight: { min: 1, max: 2.2, def: 1.5 },
+};
+const BG = {
+  enabled: { def: false },
+  mime:    { def: '' },
+  name:    { max: 120 },
+  opacity: { min: 0, max: 100, def: 100 },
+  blur:    { min: 0, max: 20, def: 0 },
+  fit:     { def: 'cover' },
+};
+// 通道注册表（prism 式）：关闭的通道 = 渲染端不构建对应区块、主进程跳过对应负载。
+const CHANNELS = { theme: true, font: true, background: true, panel: true, clamp: true, restore: true };
+const DEFAULT_CONFIG = {
+  font: { family: '', size: FONT.size.def, lineHeight: FONT.lineHeight.def },
+  background: { enabled: false, mime: '', name: '', opacity: BG.opacity.def, blur: BG.blur.def, fit: BG.fit.def },
+  channels: Object.assign({}, CHANNELS),
+};
+const MIME_RE = /^image\/(png|jpeg|webp|gif|bmp)$/;
+
 function cleanText(v, maxLen) {
   return typeof v === 'string' ? v.replace(/[\r\n\t]/g, ' ').trim().slice(0, maxLen) : '';
 }
+function num(v, min, max, def) {
+  var n = +v;
+  if (!isFinite(n)) return def;
+  if (n < min) return min;
+  if (n > max) return max;
+  return n;
+}
+
+// 主进程侧归一化（磁盘读入 / 页面回捞 / 落盘写出共用）
 function normalizeSettings(s) {
   s = s && typeof s === 'object' ? s : {};
-  const f = s.font && typeof s.font === 'object' ? s.font : {};
-  const b = s.background && typeof s.background === 'object' ? s.background : {};
+  var f = s.font && typeof s.font === 'object' ? s.font : {};
+  var b = s.background && typeof s.background === 'object' ? s.background : {};
+  var c = s.channels && typeof s.channels === 'object' ? s.channels : {};
+  var channels = {};
+  for (var k in CHANNELS) channels[k] = c[k] === undefined ? CHANNELS[k] : !!c[k];
   return {
     font: {
-      family: cleanText(f.family, 80),
-      size: Math.round(clampNum(f.size, 80, 130, DEFAULT_SETTINGS.font.size)),
-      lineHeight: Math.round(clampNum(f.lineHeight, 1, 2.2, DEFAULT_SETTINGS.font.lineHeight) * 100) / 100,
+      family: cleanText(f.family, FONT.family.max),
+      size: Math.round(num(f.size, FONT.size.min, FONT.size.max, FONT.size.def)),
+      lineHeight: Math.round(num(f.lineHeight, FONT.lineHeight.min, FONT.lineHeight.max, FONT.lineHeight.def) * 100) / 100,
     },
     background: {
       enabled: !!b.enabled,
-      mime: /^image\/(png|jpeg|webp|gif|bmp)$/.test(b.mime || '') ? b.mime : '',
-      name: cleanText(b.name, 120),
-      opacity: Math.round(clampNum(b.opacity, 0, 100, DEFAULT_SETTINGS.background.opacity)),
-      blur: Math.round(clampNum(b.blur, 0, 20, DEFAULT_SETTINGS.background.blur) * 10) / 10,
+      mime: MIME_RE.test(b.mime || '') ? b.mime : '',
+      name: cleanText(b.name, BG.name.max),
+      opacity: Math.round(num(b.opacity, BG.opacity.min, BG.opacity.max, BG.opacity.def)),
+      blur: Math.round(num(b.blur, BG.blur.min, BG.blur.max, BG.blur.def) * 10) / 10,
       fit: b.fit === 'contain' ? 'contain' : 'cover',
     },
+    channels: channels,
   };
 }
+
+// 渲染端 mergeSettings 源码：与主进程同一份 schema，由 SSOT 生成，杜绝双份手抄。
+function buildMergeSource() {
+  var chSrc = JSON.stringify(CHANNELS);
+  return 'function mergeSettings(s){' +
+    "s=s&&typeof s==='object'?s:{};" +
+    "var f=s.font&&typeof s.font==='object'?s.font:{};" +
+    "var b=s.background&&typeof s.background==='object'?s.background:{};" +
+    "var c=s.channels&&typeof s.channels==='object'?s.channels:{};" +
+    'var ch={};' +
+    'for(var k in ' + chSrc + '){ch[k]=c[k]===undefined?' + chSrc + '[k]:!!c[k];}' +
+    'return {font:{family:fam(f.family,' + FONT.family.max + '),' +
+    'size:Math.round(num(f.size,' + FONT.size.min + ',' + FONT.size.max + ',' + FONT.size.def + ')),' +
+    'lineHeight:Math.round(num(f.lineHeight,' + FONT.lineHeight.min + ',' + FONT.lineHeight.max + ',' + FONT.lineHeight.def + ')*100)/100},' +
+    'background:{enabled:!!b.enabled,mime:' + MIME_RE.toString() + ".test(b.mime||'')?b.mime:''," +
+    'name:nm(b.name,' + BG.name.max + '),' +
+    'opacity:Math.round(num(b.opacity,' + BG.opacity.min + ',' + BG.opacity.max + ',' + BG.opacity.def + ')),' +
+    'blur:Math.round(num(b.blur,' + BG.blur.min + ',' + BG.blur.max + ',' + BG.blur.def + ')*10)/10,' +
+    "fit:b.fit==='contain'?'contain':'cover'}," +
+    'channels:ch};}';
+}
+const DEFAULT_SETTINGS = DEFAULT_CONFIG; // 兼容旧引用 (只读)
 function readSettings(info) {
   try {
     return normalizeSettings(JSON.parse(fs.readFileSync(paths(info).settings, 'utf8')));
@@ -326,526 +288,12 @@ function flipFuse(exePath, want) {
   fs.writeFileSync(exePath, buf);
   return true;
 }
-// ============================ hook v6 (注入 main.js 头部) ============================
-const CHROME_CSS =
-  "#gemini-theme-btn{position:fixed;top:calc(100vh - 64px);left:calc(100vw - 64px);z-index:2147483646;width:46px;height:46px;border-radius:50%;background:#1a73e8;color:#fff;border:none;cursor:pointer;font-size:22px;box-shadow:0 2px 10px rgba(0,0,0,.45);}" +
-  "#gemini-theme-panel{position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:2147483647;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;}" +
-  "#gemini-theme-panel.open{display:flex;}" +
-  "#gemini-theme-panel .gtm-box{background:#1e1f24;color:#e8eaed;border-radius:14px;padding:20px 22px;width:520px;max-width:92vw;max-height:86vh;overflow-y:auto;box-sizing:border-box;box-shadow:0 8px 30px rgba(0,0,0,.5);}" +
-  ".gtm-title{font-size:15px;font-weight:600;margin-bottom:14px;}" +
-  ".gtm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}" +
-  ".gtm-card{cursor:pointer;border-radius:10px;padding:8px;border:2px solid transparent;text-align:center;}" +
-  ".gtm-card.gtm-on{border-color:#1a73e8;}" +
-  ".gtm-sw{height:44px;border-radius:8px;margin-bottom:6px;}" +
-  ".gtm-lb{font-size:12px;color:#cfd3dc;}" +
-  ".gtm-sec{margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12);}" +
-  ".gtm-sec-title{font-size:13px;font-weight:600;margin-bottom:10px;color:#e8eaed;}" +
-  ".gtm-row{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:12px;color:#cfd3dc;}" +
-  ".gtm-row>label{width:56px;flex:none;color:#cfd3dc;}" +
-  ".gtm-row input[type=text],.gtm-row select{flex:1;min-width:0;background:#2b2d31;color:#e8eaed;border:1px solid #44474e;border-radius:6px;padding:6px 8px;font-size:12px;outline:none;}" +
-  ".gtm-row select{padding:5px 6px;}" +
-  ".gtm-row input[type=range]{flex:1;min-width:0;accent-color:#1a73e8;}" +
-  ".gtm-val{width:46px;flex:none;text-align:right;color:#e8eaed;font-variant-numeric:tabular-nums;}" +
-  ".gtm-actions{display:flex;gap:8px;margin-bottom:6px;}" +
-  ".gtm-btn{flex:1;padding:8px;border:none;border-radius:8px;background:#3c4043;color:#e8eaed;cursor:pointer;font-size:12px;}" +
-  ".gtm-btn:hover{background:#4a4e53;}" +
-  ".gtm-bgname{font-size:11px;color:#9aa0a6;margin:4px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}" +
-  "#gemini-theme-restore{margin-top:14px;width:100%;padding:9px;border:none;border-radius:8px;background:#3c4043;color:#e8eaed;cursor:pointer;font-size:13px;}" +
-  "#gemini-theme-toast{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);background:#202124;color:#e8eaed;padding:8px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;white-space:nowrap;pointer-events:none;z-index:5;}" +
-  "#gemini-theme-toast.show{opacity:1;}";
-
-const UI_SOURCE = String.raw`(function(css,themes,CHROME_CSS,INITIAL_SETTINGS,INITIAL_BG_DATA){
-function detectAppDark(){try{var ss=['bard-sidenav','mat-sidenav','side-navigation','chat-app-orchestrator'];for(var i=0;i<ss.length;i++){var el=document.querySelector(ss[i]);if(!el)continue;var bg=getComputedStyle(el).backgroundColor;var p=bg.match(/[0-9.]+/g);if(p&&p.length>=3){var sum=(+p[0])+(+p[1])+(+p[2]);if(sum>30)return (0.299*(+p[0])+0.587*(+p[1])+0.114*(+p[2]))<128;}}}catch(e){}return !!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);}
-function pickCss(k){var t=themes[k];if(!t)return css;return (detectAppDark()===!!t.dark)?t.css:t.cssInv;}
-function num(v,min,max,def){var n=+v;if(!isFinite(n))return def;if(n<min)return min;if(n>max)return max;return n;}
-function fam(v){return typeof v==='string'?v.replace(/[\r\n\t]/g,' ').trim().slice(0,80):'';}
-function nm(v){return typeof v==='string'?v.replace(/[\r\n\t]/g,' ').trim().slice(0,120):'';}
-function mergeSettings(s){
-  s=s&&typeof s==='object'?s:{};
-  var f=s.font&&typeof s.font==='object'?s.font:{};
-  var b=s.background&&typeof s.background==='object'?s.background:{};
-  return {
-    font:{family:fam(f.family),size:Math.round(num(f.size,80,130,100)),lineHeight:Math.round(num(f.lineHeight,1,2.2,1.5)*100)/100},
-    background:{enabled:!!b.enabled,mime:/^image\/(png|jpeg|webp|gif|bmp)$/.test(b.mime||'')?b.mime:'',name:nm(b.name),opacity:Math.round(num(b.opacity,0,100,100)),blur:Math.round(num(b.blur,0,20,0)*10)/10,fit:b.fit==='contain'?'contain':'cover'}
-  };
-}
-function ensureBgEls(){
-  var base=document.getElementById('gemini-bg-base');
-  if(!base){base=document.createElement('div');base.id='gemini-bg-base';document.body.appendChild(base);}
-  var img=document.getElementById('gemini-bg-img');
-  if(!img){img=document.createElement('div');img.id='gemini-bg-img';document.body.appendChild(img);}
-  return {base:base,img:img};
-}
-function buildFontCss(s){
-  var out='';
-  var f=s.font;
-  var excl=':not(i):not(mat-icon):not(.mat-icon):not(.material-icons):not([class*="symbol"]):not([class*="icon"]):not([class*="ligature"])';
-  var sel='body,body *'+excl;
-  if(f.family){
-    var safe=f.family.replace(/[\\"]/g,'').replace(/[{};]/g,'');
-    out+=sel+'{font-family:"'+safe+'","Microsoft YaHei","Segoe UI",Arial,sans-serif!important;}';
-    out+='body pre,body pre *,body code,body code *,body kbd,body kbd *,body samp,body samp *{font-family:ui-monospace,SFMono-Regular,Consolas,"Courier New",monospace!important;}';
-  }
-  if(f.lineHeight>0){
-    out+=sel+'{line-height:'+f.lineHeight+'!important;}';
-  }
-  return out;
-}
-function renderCustomCss(){
-  var ss=document.getElementById('gemini-settings-style');
-  if(!ss){ss=document.createElement('style');ss.id='gemini-settings-style';document.documentElement.appendChild(ss);}
-  var s=window.__geminiSettings;
-  var active=window.__geminiThemePersist;
-  var t=active?themes[active]:null;
-  var inv=!!(t&&detectAppDark()!==!!t.dark);
-  var out=buildFontCss(s);
-  var bg=s.background;
-  var root=document.documentElement;
-  var useBg=!!(bg.enabled&&window.__geminiBgData);
-  if(useBg){
-    var els=ensureBgEls();
-    root.classList.add('gcf-bg');
-    out+='html.gcf-bg,html.gcf-bg body{background:transparent!important;}';
-    if(!inv&&t&&/html\{filter:/.test(t.css||''))out+='html.gcf-bg{filter:none!important;}';
-    out+='#gemini-bg-base{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;z-index:-2!important;pointer-events:none!important;background:#0b0d12!important;';
-    if(inv)out+='filter:invert(1) hue-rotate(180deg)!important;';
-    out+='}';
-    var data=String(window.__geminiBgData).replace(/["\\\r\n)]/g,'');
-    var flt=[];
-    if(bg.blur>0)flt.push('blur('+bg.blur+'px)');
-    if(inv)flt.push('invert(1) hue-rotate(180deg)');
-    out+='#gemini-bg-img{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;z-index:-1!important;pointer-events:none!important;background-color:transparent!important;background-image:url("'+data+'")!important;background-position:center center!important;background-size:'+bg.fit+'!important;background-repeat:no-repeat!important;opacity:'+(bg.opacity/100)+'!important;';
-    if(flt.length)out+='filter:'+flt.join(' ')+'!important;';
-    if(bg.blur>0)out+='transform:scale(1.08)!important;';
-    out+='}';
-    els.base.style.display='block';
-    els.img.style.display='block';
-  }else{
-    root.classList.remove('gcf-bg');
-    var b0=document.getElementById('gemini-bg-base');if(b0)b0.style.display='none';
-    var i0=document.getElementById('gemini-bg-img');if(i0)i0.style.display='none';
-  }
-  ss.textContent=out;
-}
-function syncPanel(){
-  var s=window.__geminiSettings;if(!s)return;
-  function setIf(id,v){var el=document.getElementById(id);if(el&&document.activeElement!==el)el.value=v;}
-  setIf('gtm-font-family',s.font.family||'');
-  setIf('gtm-font-size',s.font.size);
-  setIf('gtm-font-line',s.font.lineHeight);
-  setIf('gtm-bg-opacity',s.background.opacity);
-  setIf('gtm-bg-blur',s.background.blur);
-  setIf('gtm-bg-fit',s.background.fit);
-  var e1=document.getElementById('gtm-font-size-val');if(e1)e1.textContent=s.font.size+'%';
-  var e2=document.getElementById('gtm-font-line-val');if(e2)e2.textContent=(+s.font.lineHeight).toFixed(2);
-  var e3=document.getElementById('gtm-bg-opacity-val');if(e3)e3.textContent=s.background.opacity+'%';
-  var e4=document.getElementById('gtm-bg-blur-val');if(e4)e4.textContent=s.background.blur+'px';
-  var e5=document.getElementById('gtm-bg-name');if(e5)e5.textContent=(s.background.enabled&&window.__geminiBgData)?(s.background.name||'自定义背景图'):'未设置背景图';
-}
-function toastPanel(msg){try{if(window.__geminiToast)window.__geminiToast(msg);}catch(_){}}
-function handleImageFile(file){
-  if(!file)return;
-  if(!/^image\//.test(file.type||'')){toastPanel('请选择图片文件');return;}
-  if(file.size>40*1024*1024){toastPanel('图片过大 (>40MB)');return;}
-  var fr=new FileReader();
-  fr.onload=function(){
-    var img=new Image();
-    img.onload=function(){
-      try{
-        var max=2560,w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
-        var scale=Math.min(1,max/Math.max(w,h));
-        var cw=Math.max(1,Math.round(w*scale)),ch=Math.max(1,Math.round(h*scale));
-        var cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
-        var ctx=cv.getContext('2d');ctx.drawImage(img,0,0,cw,ch);
-        var dataUrl=cv.toDataURL('image/webp',0.9);
-        if(dataUrl.indexOf('data:image/webp')!==0)dataUrl=cv.toDataURL('image/jpeg',0.9);
-        var m=dataUrl.match(/^data:([^;,]+);/);
-        var mime=m?m[1]:'image/jpeg';
-        var name=(file.name||'image').replace(/[\r\n\t]/g,' ').trim().slice(0,120);
-        window.__geminiBgData=dataUrl;
-        window.__geminiBgPending={id:String(Date.now())+'_'+Math.floor(Math.random()*1e9),dataUrl:dataUrl,mime:mime,name:name};
-        var s=window.__geminiSettings;
-        s.background.enabled=true;s.background.mime=mime;s.background.name=name;
-        renderCustomCss();syncPanel();
-        toastPanel('背景图片已应用');
-      }catch(err){toastPanel('处理图片失败: '+(err&&err.message||err));}
-    };
-    img.onerror=function(){toastPanel('无法解析图片');};
-    img.src=fr.result;
-  };
-  fr.onerror=function(){toastPanel('读取图片失败');};
-  fr.readAsDataURL(file);
-}
-function boot(){
-  if(window.__geminiUIBuilt)return;
-  try{
-    var ob=document.getElementById('gemini-theme-btn');if(ob)ob.remove();
-    var op=document.getElementById('gemini-theme-panel');if(op)op.remove();
-    var st=document.getElementById('gemini-theme-style');
-    if(!st){st=document.createElement('style');st.id='gemini-theme-style';document.documentElement.appendChild(st);}
-    var m=css.match(/THEME: *([a-z-]+)/);
-    var active=(m&&themes[m[1]])?m[1]:null;
-    st.textContent=active?pickCss(active):css;
-    window.__geminiThemePersist=active;
-    var cs=document.getElementById('gemini-theme-chrome-style');
-    if(!cs){cs=document.createElement('style');cs.id='gemini-theme-chrome-style';document.documentElement.appendChild(cs);}
-    cs.textContent=CHROME_CSS;
-    var sst=document.getElementById('gemini-settings-style');
-    if(!sst){sst=document.createElement('style');sst.id='gemini-settings-style';document.documentElement.appendChild(sst);}
-    window.__geminiSettings=mergeSettings(INITIAL_SETTINGS);
-    window.__geminiBgData=INITIAL_BG_DATA||null;
-    renderCustomCss();
-    var btn=document.createElement('button');btn.id='gemini-theme-btn';btn.textContent='🎨';btn.title='Gemini 主题';btn.type='button';
-    btn.onclick=function(){var p=document.getElementById('gemini-theme-panel');if(p){p.classList.toggle('open');mark();}};
-    document.body.appendChild(btn);
-    var panel=document.createElement('div');panel.id='gemini-theme-panel';
-    var box=document.createElement('div');box.className='gtm-box';
-    box.innerHTML='<div class="gtm-title">选择主题</div>'+
-      '<div class="gtm-grid"></div>'+
-      '<div class="gtm-sec"><div class="gtm-sec-title">字体</div>'+
-      '<div class="gtm-row"><label>字体族</label><input id="gtm-font-family" type="text" list="gtm-font-list" placeholder="跟随客户端默认" maxlength="80">'+
-      '<datalist id="gtm-font-list"><option value="Microsoft YaHei"><option value="DengXian"><option value="SimHei"><option value="SimSun"><option value="KaiTi"><option value="Segoe UI"><option value="Noto Sans SC"><option value="Source Han Sans SC"></datalist></div>'+
-      '<div class="gtm-row"><label>字号</label><input id="gtm-font-size" type="range" min="80" max="130" step="5"><span id="gtm-font-size-val" class="gtm-val"></span></div>'+
-      '<div class="gtm-row"><label>行高</label><input id="gtm-font-line" type="range" min="1" max="2.2" step="0.05"><span id="gtm-font-line-val" class="gtm-val"></span></div>'+
-      '</div>'+
-      '<div class="gtm-sec"><div class="gtm-sec-title">背景图片</div>'+
-      '<div class="gtm-actions"><button type="button" id="gtm-bg-pick" class="gtm-btn">选择图片</button><button type="button" id="gtm-bg-clear" class="gtm-btn">清除背景</button></div>'+
-      '<input id="gtm-bg-file" type="file" accept="image/*" style="display:none">'+
-      '<div id="gtm-bg-name" class="gtm-bgname">未设置背景图</div>'+
-      '<div class="gtm-row"><label>透明度</label><input id="gtm-bg-opacity" type="range" min="0" max="100" step="1"><span id="gtm-bg-opacity-val" class="gtm-val"></span></div>'+
-      '<div class="gtm-row"><label>模糊</label><input id="gtm-bg-blur" type="range" min="0" max="20" step="1"><span id="gtm-bg-blur-val" class="gtm-val"></span></div>'+
-      '<div class="gtm-row"><label>显示方式</label><select id="gtm-bg-fit"><option value="cover">铺满</option><option value="contain">适应</option></select></div>'+
-      '</div>'+
-      '<button id="gemini-theme-restore" type="button">一键恢复原版</button>';
-    panel.appendChild(box);
-    var toastEl=document.createElement('div');toastEl.id='gemini-theme-toast';panel.appendChild(toastEl);
-    document.body.appendChild(panel);
-    var grid=box.querySelector('.gtm-grid');
-    for(var k in themes){
-      var card=document.createElement('div');card.className='gtm-card';card.setAttribute('data-t',k);
-      var sw=document.createElement('div');sw.className='gtm-sw';sw.style.background=themes[k].swatch;
-      var lb=document.createElement('div');lb.className='gtm-lb';lb.textContent=themes[k].label;
-      card.appendChild(sw);card.appendChild(lb);grid.appendChild(card);
-    }
-    syncPanel();
-    panel.addEventListener('click',function(e){
-      var c=e.target&&e.target.closest?e.target.closest('.gtm-card'):null;
-      if(c){var k=c.getAttribute('data-t');var t=themes[k];if(!t)return;st.textContent=pickCss(k);window.__geminiThemePersist=k;renderCustomCss();mark();toast('已切换到 '+t.label);return;}
-      var id=e.target&&e.target.id;
-      if(id==='gemini-theme-restore'){window.__geminiRestoreRequest=1;toast('已恢复原版文件, 重启 Gemini 生效');return;}
-      if(id==='gtm-bg-pick'){var fi=document.getElementById('gtm-bg-file');if(fi)fi.click();return;}
-      if(id==='gtm-bg-clear'){
-        window.__geminiBgPending=null;window.__geminiBgData=null;
-        var s=window.__geminiSettings;s.background.enabled=false;s.background.mime='';s.background.name='';
-        renderCustomCss();syncPanel();toast('已清除背景图片');return;
-      }
-      if(e.target===panel)panel.classList.remove('open');
-    });
-    panel.addEventListener('input',function(e){
-      var id=e.target&&e.target.id;if(!id)return;
-      var s=window.__geminiSettings;var v=e.target.value;
-      if(id==='gtm-font-family'){s.font.family=v;renderCustomCss();}
-      else if(id==='gtm-font-size'){var el=document.getElementById('gtm-font-size-val');if(el)el.textContent=v+'%';}
-      else if(id==='gtm-font-line'){s.font.lineHeight=Math.round((+v)*100)/100;renderCustomCss();var el2=document.getElementById('gtm-font-line-val');if(el2)el2.textContent=(+s.font.lineHeight).toFixed(2);}
-      else if(id==='gtm-bg-opacity'){s.background.opacity=Math.round(+v);renderCustomCss();var el3=document.getElementById('gtm-bg-opacity-val');if(el3)el3.textContent=s.background.opacity+'%';}
-      else if(id==='gtm-bg-blur'){s.background.blur=Math.round((+v)*10)/10;renderCustomCss();var el4=document.getElementById('gtm-bg-blur-val');if(el4)el4.textContent=s.background.blur+'px';}
-    });
-    panel.addEventListener('change',function(e){
-      var id=e.target&&e.target.id;if(!id)return;
-      var s=window.__geminiSettings;
-      if(id==='gtm-font-size'){s.font.size=Math.round(+e.target.value);var el=document.getElementById('gtm-font-size-val');if(el)el.textContent=s.font.size+'%';}
-      else if(id==='gtm-bg-fit'){s.background.fit=e.target.value==='contain'?'contain':'cover';renderCustomCss();}
-      else if(id==='gtm-bg-file'){var f=e.target.files&&e.target.files[0];if(f)handleImageFile(f);e.target.value='';}
-    });
-    panel.addEventListener('dragover',function(e){e.preventDefault();});
-    panel.addEventListener('drop',function(e){e.preventDefault();var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)handleImageFile(f);});
-    function mark(){var cards=panel.querySelectorAll('.gtm-card');for(var i=0;i<cards.length;i++){cards[i].classList.toggle('gtm-on',cards[i].getAttribute('data-t')===window.__geminiThemePersist);}}
-    window.__geminiApplyTheme=function(k){var t=themes[k];if(!t)return;st.textContent=pickCss(k);window.__geminiThemePersist=k;renderCustomCss();mark();};
-    window.__geminiApplySettings=function(s,bgData){
-      if(arguments.length>1)window.__geminiBgData=bgData||null;
-      window.__geminiSettings=mergeSettings(s);
-      renderCustomCss();syncPanel();
-    };
-    function toast(msg){var t=document.getElementById('gemini-theme-toast');t.textContent=msg;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},2400);}
-    window.__geminiToast=toast;
-    mark();
-    window.__geminiUIBuilt=true;
-  }catch(e){window.__geminiUIError=(e&&e.message?e.message:String(e))+' @@ '+((e&&e.stack)||'').split(String.fromCharCode(10)).slice(1,4).join(' >> ');}
-}
-if(document.body){boot();}else{var iv=setInterval(function(){if(document.body){clearInterval(iv);boot();}},300);}
-})`;
-
+// ============================ hook v8 (注入 main.js 头部, 由 custom-ui 源码树生成, 勿手改) ============================
+const HOOK_BODY = "(function(){\nvar __CU_APPNAME=\"__CU_APPNAME_TOKEN__\";\nvar __cuBootLog=function(m){try{var f=require(\"fs\");var B=(process.env.LOCALAPPDATA||\"\").split(String.fromCharCode(92)).join(\"/\")+\"/Google/Gemini\";f.appendFileSync(B+\"/custom-ui.log\",new Date().toISOString()+\" \"+m+String.fromCharCode(10));}catch(_){}};\ntry{\nvar __m_paths = (function(){\n// custom-ui 路径常量：所有运行时资产在 %LOCALAPPDATA%/Google/Gemini 下，asar 内只放代码\nconst BS = String.fromCharCode(92);\nconst BASE = (process.env.LOCALAPPDATA || '').split(BS).join('/') + '/Google/Gemini';\nreturn  {\n  BASE,\n  APPDIR: BASE + '/' + __CU_APPNAME,\n  CSS_PATH: BASE + '/custom-ui.css',\n  SETTINGS_PATH: BASE + '/custom-ui-settings.json',\n  BG_PATH: BASE + '/custom-ui-bg.img',\n  CMD_PATH: BASE + '/custom-ui-cmd.json',\n  LOG_PATH: BASE + '/custom-ui.log',\n};\n})();\nvar BASE=__m_paths.BASE, APPDIR=__m_paths.APPDIR, CSS_PATH=__m_paths.CSS_PATH, SETTINGS_PATH=__m_paths.SETTINGS_PATH, BG_PATH=__m_paths.BG_PATH, CMD_PATH=__m_paths.CMD_PATH, LOG_PATH=__m_paths.LOG_PATH;\nvar __m_log = (function(){\nconst fs = require('fs');\nconst NL = String.fromCharCode(10);\nfunction log(m) {\n  try { fs.appendFileSync(LOG_PATH, new Date().toISOString() + ' ' + m + NL); } catch (_) {}\n}\nreturn  { log };\n})();\nvar log=__m_log.log;\nvar __m_config = (function(){\n// 配置 SSOT：schema/范围/默认值只定义一次。\n// 主进程 normalizeSettings 与渲染端 mergeSettings（buildMergeSource 生成源码）共用同一份 schema。\nconst FONT = {\n  family:     { max: 80 },\n  size:       { min: 80, max: 130, def: 100 },\n  lineHeight: { min: 1, max: 2.2, def: 1.5 },\n};\nconst BG = {\n  enabled: { def: false },\n  mime:    { def: '' },\n  name:    { max: 120 },\n  opacity: { min: 0, max: 100, def: 100 },\n  blur:    { min: 0, max: 20, def: 0 },\n  fit:     { def: 'cover' },\n};\n// 通道注册表（prism 式）：关闭的通道 = 渲染端不构建对应区块、主进程跳过对应负载。\nconst CHANNELS = { theme: true, font: true, background: true, panel: true, clamp: true, restore: true };\nconst DEFAULT_CONFIG = {\n  font: { family: '', size: FONT.size.def, lineHeight: FONT.lineHeight.def },\n  background: { enabled: false, mime: '', name: '', opacity: BG.opacity.def, blur: BG.blur.def, fit: BG.fit.def },\n  channels: Object.assign({}, CHANNELS),\n};\nconst MIME_RE = /^image\\/(png|jpeg|webp|gif|bmp)$/;\n\nfunction cleanText(v, maxLen) {\n  return typeof v === 'string' ? v.replace(/[\\r\\n\\t]/g, ' ').trim().slice(0, maxLen) : '';\n}\nfunction num(v, min, max, def) {\n  var n = +v;\n  if (!isFinite(n)) return def;\n  if (n < min) return min;\n  if (n > max) return max;\n  return n;\n}\n\n// 主进程侧归一化（磁盘读入 / 页面回捞 / 落盘写出共用）\nfunction normalizeSettings(s) {\n  s = s && typeof s === 'object' ? s : {};\n  var f = s.font && typeof s.font === 'object' ? s.font : {};\n  var b = s.background && typeof s.background === 'object' ? s.background : {};\n  var c = s.channels && typeof s.channels === 'object' ? s.channels : {};\n  var channels = {};\n  for (var k in CHANNELS) channels[k] = c[k] === undefined ? CHANNELS[k] : !!c[k];\n  return {\n    font: {\n      family: cleanText(f.family, FONT.family.max),\n      size: Math.round(num(f.size, FONT.size.min, FONT.size.max, FONT.size.def)),\n      lineHeight: Math.round(num(f.lineHeight, FONT.lineHeight.min, FONT.lineHeight.max, FONT.lineHeight.def) * 100) / 100,\n    },\n    background: {\n      enabled: !!b.enabled,\n      mime: MIME_RE.test(b.mime || '') ? b.mime : '',\n      name: cleanText(b.name, BG.name.max),\n      opacity: Math.round(num(b.opacity, BG.opacity.min, BG.opacity.max, BG.opacity.def)),\n      blur: Math.round(num(b.blur, BG.blur.min, BG.blur.max, BG.blur.def) * 10) / 10,\n      fit: b.fit === 'contain' ? 'contain' : 'cover',\n    },\n    channels: channels,\n  };\n}\n\n// 渲染端 mergeSettings 源码：与主进程同一份 schema，由 SSOT 生成，杜绝双份手抄。\nfunction buildMergeSource() {\n  var chSrc = JSON.stringify(CHANNELS);\n  return 'function mergeSettings(s){' +\n    \"s=s&&typeof s==='object'?s:{};\" +\n    \"var f=s.font&&typeof s.font==='object'?s.font:{};\" +\n    \"var b=s.background&&typeof s.background==='object'?s.background:{};\" +\n    \"var c=s.channels&&typeof s.channels==='object'?s.channels:{};\" +\n    'var ch={};' +\n    'for(var k in ' + chSrc + '){ch[k]=c[k]===undefined?' + chSrc + '[k]:!!c[k];}' +\n    'return {font:{family:fam(f.family,' + FONT.family.max + '),' +\n    'size:Math.round(num(f.size,' + FONT.size.min + ',' + FONT.size.max + ',' + FONT.size.def + ')),' +\n    'lineHeight:Math.round(num(f.lineHeight,' + FONT.lineHeight.min + ',' + FONT.lineHeight.max + ',' + FONT.lineHeight.def + ')*100)/100},' +\n    'background:{enabled:!!b.enabled,mime:' + MIME_RE.toString() + \".test(b.mime||'')?b.mime:'',\" +\n    'name:nm(b.name,' + BG.name.max + '),' +\n    'opacity:Math.round(num(b.opacity,' + BG.opacity.min + ',' + BG.opacity.max + ',' + BG.opacity.def + ')),' +\n    'blur:Math.round(num(b.blur,' + BG.blur.min + ',' + BG.blur.max + ',' + BG.blur.def + ')*10)/10,' +\n    \"fit:b.fit==='contain'?'contain':'cover'},\" +\n    'channels:ch};}';\n}\n\nreturn  { FONT, BG, CHANNELS, MIME_RE, DEFAULT_CONFIG, normalizeSettings, buildMergeSource, cleanText, num };\n})();\nvar normalizeSettings=__m_config.normalizeSettings, cleanText=__m_config.cleanText, MIME_RE=__m_config.MIME_RE, buildMergeSource=__m_config.buildMergeSource;\nvar __m_themes = (function(){\n// 主题注册表：每主题只声明 token（背景/滤镜/覆盖层），css/cssInv 由模板生成。\n// 消灭旧版六主题手抄 css+cssInv 双份长串的重复。\nconst INV_FILTER = 'invert(1) hue-rotate(180deg)';\nconst MEDIA_INV = 'html img,html video,html canvas,html #gemini-theme-btn,html #gemini-theme-panel{filter:' + INV_FILTER + '!important;}';\n\nfunction surfaceRules(dark) {\n  var a = dark ? '255,255,255' : '0,0,0';\n  return 'input-area-v2,.mini-input-area{background:rgba(' + a + ',.07)!important;}' +\n    'mat-button,.mdc-button{background:rgba(' + a + ',.10)!important;}' +\n    '.mat-ripple{background:rgba(' + a + ',.08)!important;}' +\n    '.gem-segmented-button-row-slider{background:rgba(' + a + ',.12)!important;}' +\n    'chat-spark-toggle{background:transparent!important;}';\n}\n\nconst THEME_REGISTRY = {\n  deepspace: {\n    label: '深空暗夜', swatch: 'linear-gradient(135deg,#0b0d12 0%,#1b1030 100%)', dark: true, surfaces: true,\n    native: { base: '#0b0d12', image: 'radial-gradient(1100px 600px at 75% -10%,rgba(124,58,237,.16),transparent 60%),radial-gradient(900px 500px at 5% 115%,rgba(56,189,248,.10),transparent 60%)', fixed: true },\n    inverted: { base: '#f0f2f7', image: 'radial-gradient(1100px 600px at 75% -10%,rgba(209,143,255,.16),transparent 60%),radial-gradient(900px 500px at 5% 115%,rgba(0,114,173,.10),transparent 60%)', fixed: true, overlay: 'radial-gradient(1100px 600px at 75% -10%,rgba(209,143,255,.20),transparent 60%),radial-gradient(900px 500px at 5% 115%,rgba(0,114,173,.14),transparent 60%)' },\n  },\n  amoled: {\n    label: 'AMOLED 纯黑', swatch: 'linear-gradient(135deg,#000000,#0a0a0a)', dark: true, surfaces: true,\n    native: { base: '#000' },\n    inverted: { base: '#ffffff', overlay: null },\n  },\n  ocean: {\n    label: '深海之蓝', swatch: 'linear-gradient(135deg,#04263a,#0a4a6b)', dark: true, surfaces: true,\n    native: { base: 'linear-gradient(160deg,#04263a 0%,#073350 50%,#0a4a6b 100%)', fixed: true },\n    inverted: { base: 'linear-gradient(160deg,#c3e5f9 0%,#afdbf8 50%,#8ccced 100%)', fixed: true, overlay: 'linear-gradient(160deg,rgba(195,229,249,.55) 0%,rgba(175,219,248,.55) 50%,rgba(140,204,237,.55) 100%)' },\n  },\n  forest: {\n    label: '森林苔绿', swatch: 'linear-gradient(160deg,#0c1f16,#1d3a2a)', dark: true, surfaces: true,\n    native: { base: 'linear-gradient(160deg,#0c1f16 0%,#12291d 50%,#1d3a2a 100%)', fixed: true },\n    inverted: { base: 'linear-gradient(160deg,#d6e9e0 0%,#cbe2d6 50%,#b7d4c4 100%)', fixed: true, overlay: 'linear-gradient(160deg,rgba(214,233,224,.55) 0%,rgba(203,226,214,.55) 50%,rgba(183,212,196,.55) 100%)' },\n  },\n  aurora: {\n    label: '极光紫霞', swatch: 'linear-gradient(135deg,#150f2e,#3b1d5e)', dark: true, surfaces: true,\n    native: { base: '#150f2e', image: 'radial-gradient(1000px 500px at 20% -10%,rgba(168,85,247,.20),transparent 60%),radial-gradient(800px 450px at 90% 110%,rgba(45,212,191,.14),transparent 60%)', fixed: true },\n    inverted: { base: '#efe9ff', image: 'radial-gradient(1000px 500px at 20% -10%,rgba(194,111,255,.20),transparent 60%),radial-gradient(800px 450px at 90% 110%,rgba(0,117,96,.14),transparent 60%)', fixed: true, overlay: 'radial-gradient(1000px 500px at 20% -10%,rgba(194,111,255,.24),transparent 60%),radial-gradient(800px 450px at 90% 110%,rgba(0,117,96,.17),transparent 60%)' },\n  },\n  paper: {\n    label: '暖白纸张', swatch: 'linear-gradient(135deg,#f6f1e7,#efe6d8)', dark: false, surfaces: false,\n    native: { base: '#f6f1e7', image: 'linear-gradient(160deg,#faf6ee 0%,#f2ead9 100%)', fixed: true, filter: 'sepia(.42) brightness(1.03)' },\n    inverted: { base: '#120d03', image: 'linear-gradient(160deg,#0c0800 0%,#1c1403 100%)', fixed: true, overlay: null },\n  },\n};\n\nfunction bgRule(side) {\n  var s = 'html,body{background:' + side.base + '!important;';\n  if (side.image) s += 'background-image:' + side.image + '!important;';\n  if (side.fixed) s += 'background-attachment:fixed!important;';\n  return s + '}';\n}\n\nfunction buildThemeCss(t, inv) {\n  if (!inv) {\n    var out = '';\n    if (t.native.filter) out += 'html{filter:' + t.native.filter + '!important;}';\n    out += bgRule(t.native);\n    if (t.surfaces) out += surfaceRules(true);\n    return out;\n  }\n  var out2 = 'html{filter:' + INV_FILTER + '!important;}';\n  out2 += bgRule(t.inverted);\n  if (t.surfaces) out2 += surfaceRules(false);\n  out2 += MEDIA_INV;\n  if (t.inverted.overlay) out2 += 'html::after{content:\"\";position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:2147483640;pointer-events:none;background:' + t.inverted.overlay + '!important;}';\n  return out2;\n}\n\n// --gem-prism-* 语义令牌契约：渲染端把当前主题 token 挂到 :root，Gemini 自身 UI 可消费。\nfunction tokensFor(t, inv) {\n  var side = inv ? t.inverted : t.native;\n  var dark = inv ? !t.dark : t.dark;\n  var a = dark ? '255,255,255' : '0,0,0';\n  return { base: side.base, image: side.image || 'none', surfaceInput: 'rgba(' + a + ',.07)', surfaceButton: 'rgba(' + a + ',.10)' };\n}\n\nfunction buildThemeRegistry() {\n  var out = {};\n  for (var k in THEME_REGISTRY) {\n    var t = THEME_REGISTRY[k];\n    out[k] = {\n      label: t.label, swatch: t.swatch, dark: t.dark,\n      css: buildThemeCss(t, false), cssInv: buildThemeCss(t, true),\n      tokDark: tokensFor(t, false), tokInv: tokensFor(t, true),\n    };\n  }\n  return out;\n}\n\nreturn  { THEME_REGISTRY, buildThemeRegistry };\n})();\nvar buildThemeRegistry=__m_themes.buildThemeRegistry;\nvar __m_chrome = (function(){\n// 面板 chrome 样式：按钮/面板/卡片/行/toast 的固定视觉。\nconst CHROME_CSS = '#gemini-theme-btn{position:fixed;top:calc(100vh - 64px);left:calc(100vw - 64px);z-index:2147483646;width:46px;height:46px;border-radius:50%;background:#1a73e8;color:#fff;border:none;cursor:pointer;font-size:22px;box-shadow:0 2px 10px rgba(0,0,0,.45);}#gemini-theme-panel{position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:2147483647;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;}#gemini-theme-panel.open{display:flex;}#gemini-theme-panel .gtm-box{background:#1e1f24;color:#e8eaed;border-radius:14px;padding:20px 22px;width:520px;max-width:92vw;max-height:86vh;overflow-y:auto;box-sizing:border-box;box-shadow:0 8px 30px rgba(0,0,0,.5);}.gtm-title{font-size:15px;font-weight:600;margin-bottom:14px;}.gtm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}.gtm-card{cursor:pointer;border-radius:10px;padding:8px;border:2px solid transparent;text-align:center;}.gtm-card.gtm-on{border-color:#1a73e8;}.gtm-sw{height:44px;border-radius:8px;margin-bottom:6px;}.gtm-lb{font-size:12px;color:#cfd3dc;}.gtm-sec{margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12);}.gtm-sec-title{font-size:13px;font-weight:600;margin-bottom:10px;color:#e8eaed;}.gtm-row{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:12px;color:#cfd3dc;}.gtm-row>label{width:56px;flex:none;color:#cfd3dc;}.gtm-row input[type=text],.gtm-row select{flex:1;min-width:0;background:#2b2d31;color:#e8eaed;border:1px solid #44474e;border-radius:6px;padding:6px 8px;font-size:12px;outline:none;}.gtm-row select{padding:5px 6px;}.gtm-row input[type=range]{flex:1;min-width:0;accent-color:#1a73e8;}.gtm-val{width:46px;flex:none;text-align:right;color:#e8eaed;font-variant-numeric:tabular-nums;}.gtm-actions{display:flex;gap:8px;margin-bottom:6px;}.gtm-btn{flex:1;padding:8px;border:none;border-radius:8px;background:#3c4043;color:#e8eaed;cursor:pointer;font-size:12px;}.gtm-btn:hover{background:#4a4e53;}.gtm-bgname{font-size:11px;color:#9aa0a6;margin:4px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}#gemini-theme-restore{margin-top:14px;width:100%;padding:9px;border:none;border-radius:8px;background:#3c4043;color:#e8eaed;cursor:pointer;font-size:13px;}#gemini-theme-toast{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);background:#202124;color:#e8eaed;padding:8px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;white-space:nowrap;pointer-events:none;z-index:5;}#gemini-theme-toast.show{opacity:1;}';\n\nreturn  { CHROME_CSS };\n})();\nvar CHROME_CSS=__m_chrome.CHROME_CSS;\nvar __m_window = (function(){\n// 窗口钳制通道：把窗口约束到当前显示器工作区（多屏/缩放溢出兜底）。\n\nfunction findWin(wc) {\n  try {\n    const el = require('electron');\n    const b = el.BrowserWindow && el.BrowserWindow.fromWebContents(wc);\n    if (b && !b.isDestroyed()) return b;\n    const ws = (el.BaseWindow && el.BaseWindow.getAllWindows) ? el.BaseWindow.getAllWindows() : [];\n    for (const w of ws) {\n      try {\n        const ch = (w.contentView && w.contentView.children) || [];\n        for (const c of ch) { if (c && c.webContents === wc) return w; }\n      } catch (_) {}\n    }\n  } catch (_) {}\n  return null;\n}\n\nfunction clampWin(w) {\n  try {\n    const sc = require('electron').screen;\n    if (!sc) { log('clamp no screen'); return; }\n    if (w.isDestroyed()) return;\n    const b = w.getBounds();\n    if (!b) return;\n    const wa = sc.getDisplayMatching(b).workArea;\n    const nb = { x: b.x, y: b.y, width: b.width, height: b.height };\n    if (nb.width > wa.width) nb.width = wa.width;\n    if (nb.height > wa.height) nb.height = wa.height;\n    if (nb.x < wa.x) nb.x = wa.x;\n    if (nb.y < wa.y) nb.y = wa.y;\n    if (nb.x + nb.width > wa.x + wa.width) nb.x = wa.x + wa.width - nb.width;\n    if (nb.y + nb.height > wa.y + wa.height) nb.y = wa.y + wa.height - nb.height;\n    if (nb.x !== b.x || nb.y !== b.y || nb.width !== b.width || nb.height !== b.height) {\n      w.setBounds(nb);\n      log('clamped window ' + JSON.stringify(b) + ' -> ' + JSON.stringify(nb));\n    }\n  } catch (e) { log('clamp error ' + (e && e.message || e)); }\n}\n\nfunction scheduleClamp(wc) {\n  if (wc.__customUIClampScheduled) return;\n  wc.__customUIClampScheduled = true;\n  [600, 2000, 5000].forEach(function (d) {\n    setTimeout(function () { try { const w = findWin(wc); if (w) clampWin(w); } catch (_) {} }, d);\n  });\n}\n\nreturn  { findWin, clampWin, scheduleClamp };\n})();\nvar scheduleClamp=__m_window.scheduleClamp;\nvar __m_rc = (function(){\n// 渲染端核心（注入 gemini.google.com 页面）：暗色探测/主题选择/字体 CSS/令牌挂载/设置 CSS/面板同步/图片处理。\n// CSP Trusted Types：全部纯 DOM API，不用 innerHTML。\n// 转义级别与旧版 UI_BODY 双引号串一致（\\\\r\\\\n\\\\t 等在注入码中还原为正则转义）。\nconst UI_CORE = [\n'function detectAppDark(){try{var ss=[\\'bard-sidenav\\',\\'mat-sidenav\\',\\'side-navigation\\',\\'chat-app-orchestrator\\'];for(var i=0;i<ss.length;i++){var el=document.querySelector(ss[i]);if(!el)continue;var bg=getComputedStyle(el).backgroundColor;var p=bg.match(/[0-9.]+/g);if(p&&p.length>=3){var sum=(+p[0])+(+p[1])+(+p[2]);if(sum>30)return (0.299*(+p[0])+0.587*(+p[1])+0.114*(+p[2]))<128;}}}catch(e){}return !!(window.matchMedia&&window.matchMedia(\\'(prefers-color-scheme: dark)\\').matches);}',\n'function pickCss(k){var t=themes[k];if(!t)return css;return (detectAppDark()===!!t.dark)?t.css:t.cssInv;}',\n'function num(v,min,max,def){var n=+v;if(!isFinite(n))return def;if(n<min)return min;if(n>max)return max;return n;}',\n'function fam(v,max){return typeof v===\\'string\\'?v.replace(/[\\\\r\\\\n\\\\t]/g,\\' \\').trim().slice(0,max):\\'\\';}',\n'function nm(v,max){return typeof v===\\'string\\'?v.replace(/[\\\\r\\\\n\\\\t]/g,\\' \\').trim().slice(0,max):\\'\\';}',\n'function ensureBgEls(){\\n  var base=document.getElementById(\\'gemini-bg-base\\');\\n  if(!base){base=document.createElement(\\'div\\');base.id=\\'gemini-bg-base\\';document.body.appendChild(base);}\\n  var img=document.getElementById(\\'gemini-bg-img\\');\\n  if(!img){img=document.createElement(\\'div\\');img.id=\\'gemini-bg-img\\';document.body.appendChild(img);}\\n  return {base:base,img:img};\\n}',\n'function buildFontCss(s){\\n  var out=\\'\\';\\n  var f=s.font;\\n  var excl=\\':not(i):not(mat-icon):not(.mat-icon):not(.material-icons):not([class*=\"symbol\"]):not([class*=\"icon\"]):not([class*=\"ligature\"])\\';\\n  var sel=\\'body,body *\\'+excl;\\n  if(f.family){\\n    var safe=f.family.replace(/[\\\\\\\\\"]/g,\\'\\').replace(/[{};]/g,\\'\\');\\n    out+=sel+\\'{font-family:\"\\'+safe+\\'\",\"Microsoft YaHei\",\"Segoe UI\",Arial,sans-serif!important;}\\';\\n    out+=\\'body pre,body pre *,body code,body code *,body kbd,body kbd *,body samp,body samp *{font-family:ui-monospace,SFMono-Regular,Consolas,\"Courier New\",monospace!important;}\\';\\n  }\\n  if(f.lineHeight>0){out+=sel+\\'{line-height:\\'+f.lineHeight+\\'!important;}\\';}\\n  return out;\\n}',\n'function applyTokens(t,inv){\\n  if(!t)return;\\n  var side=inv?t.tokInv:t.tokDark;\\n  var root=document.documentElement;\\n  root.style.setProperty(\\'--gem-prism-bg-base\\',side.base);\\n  root.style.setProperty(\\'--gem-prism-bg-image\\',side.image||\\'none\\');\\n  root.style.setProperty(\\'--gem-prism-surface-input\\',side.surfaceInput);\\n  root.style.setProperty(\\'--gem-prism-surface-button\\',side.surfaceButton);\\n  root.style.setProperty(\\'--gem-prism-accent\\',\\'#1a73e8\\');\\n}',\n'function renderCustomCss(){\\n  var ss=document.getElementById(\\'gemini-settings-style\\');\\n  if(!ss){ss=document.createElement(\\'style\\');ss.id=\\'gemini-settings-style\\';document.documentElement.appendChild(ss);}\\n  var s=window.__geminiSettings;\\n  var active=window.__geminiThemePersist;\\n  var t=active?themes[active]:null;\\n  var inv=!!(t&&detectAppDark()!==!!t.dark);\\n  var CH=(s&&s.channels&&typeof s.channels===\\'object\\')?s.channels:(window.__geminiChannels||{theme:true,font:true,background:true,panel:true,clamp:true,restore:true});\\n  var out=\\'\\';\\n  if(CH.font)out+=buildFontCss(s);\\n  var bg=s.background;\\n  var root=document.documentElement;\\n  var useBg=!!(bg.enabled&&window.__geminiBgData&&CH.background);\\n  applyTokens(t,inv);\\n  if(useBg){\\n    var els=ensureBgEls();\\n    root.classList.add(\\'gcf-bg\\');\\n    out+=\\'html.gcf-bg,html.gcf-bg body{background:transparent!important;}\\';\\n    if(!inv&&t&&/html\\\\{filter:/.test(t.css||\\'\\'))out+=\\'html.gcf-bg{filter:none!important;}\\';\\n    out+=\\'#gemini-bg-base{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;z-index:-2!important;pointer-events:none!important;background:#0b0d12!important;\\';\\n    if(inv)out+=\\'filter:invert(1) hue-rotate(180deg)!important;\\';\\n    out+=\\'}\\';\\n    var data=String(window.__geminiBgData).replace(/[\\\"\\\\\\\\\\\\r\\\\n)]/g,\\'\\');\\n    var flt=[];\\n    if(bg.blur>0)flt.push(\\'blur(\\'+bg.blur+\\'px)\\');\\n    if(inv)flt.push(\\'invert(1) hue-rotate(180deg)\\');\\n    out+=\\'#gemini-bg-img{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;z-index:-1!important;pointer-events:none!important;background-color:transparent!important;background-image:url(\"\\'+data+\\'\")!important;background-position:center center!important;background-size:\\'+bg.fit+\\'!important;background-repeat:no-repeat!important;opacity:\\'+(bg.opacity/100)+\\'!important;\\';\\n    if(flt.length)out+=\\'filter:\\'+flt.join(\\' \\')+\\'!important;\\';\\n    if(bg.blur>0)out+=\\'transform:scale(1.08)!important;\\';\\n    out+=\\'}\\';\\n    els.base.style.display=\\'block\\';\\n    els.img.style.display=\\'block\\';\\n  }else{\\n    root.classList.remove(\\'gcf-bg\\');\\n    var b0=document.getElementById(\\'gemini-bg-base\\');if(b0)b0.style.display=\\'none\\';\\n    var i0=document.getElementById(\\'gemini-bg-img\\');if(i0)i0.style.display=\\'none\\';\\n  }\\n  ss.textContent=out;\\n}',\n'function syncPanel(){\\n  var s=window.__geminiSettings;if(!s)return;\\n  function setIf(id,v){var el=document.getElementById(id);if(el&&document.activeElement!==el)el.value=v;}\\n  setIf(\\'gtm-font-family\\',s.font.family||\\'\\');\\n  setIf(\\'gtm-font-size\\',s.font.size);\\n  setIf(\\'gtm-font-line\\',s.font.lineHeight);\\n  setIf(\\'gtm-bg-opacity\\',s.background.opacity);\\n  setIf(\\'gtm-bg-blur\\',s.background.blur);\\n  setIf(\\'gtm-bg-fit\\',s.background.fit);\\n  var e1=document.getElementById(\\'gtm-font-size-val\\');if(e1)e1.textContent=s.font.size+\\'%\\';\\n  var e2=document.getElementById(\\'gtm-font-line-val\\');if(e2)e2.textContent=(+s.font.lineHeight).toFixed(2);\\n  var e3=document.getElementById(\\'gtm-bg-opacity-val\\');if(e3)e3.textContent=s.background.opacity+\\'%\\';\\n  var e4=document.getElementById(\\'gtm-bg-blur-val\\');if(e4)e4.textContent=s.background.blur+\\'px\\';\\n  var e5=document.getElementById(\\'gtm-bg-name\\');if(e5)e5.textContent=(s.background.enabled&&window.__geminiBgData)?(s.background.name||\\'自定义背景图\\'):\\'未设置背景图\\';\\n}',\n'function toastPanel(msg){try{if(window.__geminiToast)window.__geminiToast(msg);}catch(_){}}',\n'function handleImageFile(file){\\n  if(!file)return;\\n  if(!/^image\\\\//.test(file.type||\\'\\')){toastPanel(\\'请选择图片文件\\');return;}\\n  if(file.size>40*1024*1024){toastPanel(\\'图片过大 (>40MB)\\');return;}\\n  var fr=new FileReader();\\n  fr.onload=function(){\\n    var img=new Image();\\n    img.onload=function(){\\n      try{\\n        var max=2560,w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;\\n        var scale=Math.min(1,max/Math.max(w,h));\\n        var cw=Math.max(1,Math.round(w*scale)),ch=Math.max(1,Math.round(h*scale));\\n        var cv=document.createElement(\\'canvas\\');cv.width=cw;cv.height=ch;\\n        var ctx=cv.getContext(\\'2d\\');ctx.drawImage(img,0,0,cw,ch);\\n        var dataUrl=cv.toDataURL(\\'image/webp\\',0.9);\\n        if(dataUrl.indexOf(\\'data:image/webp\\')!==0)dataUrl=cv.toDataURL(\\'image/jpeg\\',0.9);\\n        var m=dataUrl.match(/^data:([^;,]+);/);\\n        var mime=m?m[1]:\\'image/jpeg\\';\\n        var name=(file.name||\\'image\\').replace(/[\\\\r\\\\n\\\\t]/g,\\' \\').trim().slice(0,120);\\n        window.__geminiBgData=dataUrl;\\n        window.__geminiBgPending={id:String(Date.now())+\\'_\\'+Math.floor(Math.random()*1e9),dataUrl:dataUrl,mime:mime,name:name};\\n        var s=window.__geminiSettings;\\n        s.background.enabled=true;s.background.mime=mime;s.background.name=name;\\n        renderCustomCss();syncPanel();\\n        toastPanel(\\'背景图片已应用\\');\\n      }catch(err){toastPanel(\\'处理图片失败: \\'+(err&&err.message||err));}\\n    };\\n    img.onerror=function(){toastPanel(\\'无法解析图片\\');};\\n    img.src=fr.result;\\n  };\\n  fr.onerror=function(){toastPanel(\\'读取图片失败\\');};\\n  fr.readAsDataURL(file);\\n}',\n].join(String.fromCharCode(10));\n\nreturn  { UI_CORE };\n})();\nvar UI_CORE=__m_rc.UI_CORE;\nvar __m_rp = (function(){\n// 渲染端面板（注入 gemini.google.com 页面）：按钮/面板/主题卡片/字体区/背景区/事件/全局钩子。\n// 通道门控：panel 关 = 无按钮无面板；theme 关 = 无主题网格、不套主题 css；font/background/restore 同理按区块裁剪。\nconst UI_PANEL = [\n'function boot(){',\n'  if(window.__geminiUIBuilt)return;',\n'  try{',\n'    window.__geminiSettings=mergeSettings(INITIAL_SETTINGS);',\n'    window.__geminiBgData=INITIAL_BG_DATA||null;',\n'    var CH=(window.__geminiSettings.channels&&typeof window.__geminiSettings.channels===\\'object\\')?window.__geminiSettings.channels:{theme:true,font:true,background:true,panel:true,clamp:true,restore:true};',\n'    var ob=document.getElementById(\\'gemini-theme-btn\\');if(ob)ob.remove();',\n'    var op=document.getElementById(\\'gemini-theme-panel\\');if(op)op.remove();',\n'    var st=document.getElementById(\\'gemini-theme-style\\');',\n'    if(!st){st=document.createElement(\\'style\\');st.id=\\'gemini-theme-style\\';document.documentElement.appendChild(st);}',\n'    var m=css.match(/THEME: *([a-z-]+)/);',\n'    var active=(CH.theme&&m&&themes[m[1]])?m[1]:null;',\n'    st.textContent=active?pickCss(active):css;',\n'    window.__geminiThemePersist=active;',\n'    var cs=document.getElementById(\\'gemini-theme-chrome-style\\');',\n'    if(!cs){cs=document.createElement(\\'style\\');cs.id=\\'gemini-theme-chrome-style\\';document.documentElement.appendChild(cs);}',\n'    cs.textContent=CHROME_CSS;',\n'    var sst=document.getElementById(\\'gemini-settings-style\\');',\n'    if(!sst){sst=document.createElement(\\'style\\');sst.id=\\'gemini-settings-style\\';document.documentElement.appendChild(sst);}',\n'    renderCustomCss();',\n'    if(!CH.panel){window.__geminiUIBuilt=true;return;}',\n'    var btn=document.createElement(\\'button\\');btn.id=\\'gemini-theme-btn\\';btn.textContent=\\'🎨\\';btn.title=\\'Gemini 主题\\';btn.type=\\'button\\';',\n'    btn.onclick=function(){var p=document.getElementById(\\'gemini-theme-panel\\');if(p){p.classList.toggle(\\'open\\');mark();}};',\n'    document.body.appendChild(btn);',\n'    var panel=document.createElement(\\'div\\');panel.id=\\'gemini-theme-panel\\';',\n'    // Trusted Types 安全: 不用 innerHTML (页面 CSP 要求 TrustedHTML, 会抛错), 纯 DOM API 构建',\n'    function mk(tag,attrs,kids){',\n'      var e=document.createElement(tag);',\n'      if(attrs)for(var k in attrs){var v=attrs[k];if(v==null)continue;if(k===\\'class\\')e.className=v;else if(k===\\'text\\')e.textContent=v;else e.setAttribute(k,v);}',\n'      if(kids)for(var j=0;j<kids.length;j++){var c=kids[j];if(c==null)continue;e.appendChild(typeof c===\\'string\\'?document.createTextNode(c):c);}',\n'      return e;',\n'    }',\n'    function row(label,kids){return mk(\\'div\\',{\\'class\\':\\'gtm-row\\'},[mk(\\'label\\',{text:label})].concat(kids));}',\n'    var kids=[mk(\\'div\\',{\\'class\\':\\'gtm-title\\',text:\\'选择主题\\'})];',\n'    if(CH.theme)kids.push(mk(\\'div\\',{\\'class\\':\\'gtm-grid\\'}) ,null&&0);',\n'    if(CH.font)kids.push(mk(\\'div\\',{\\'class\\':\\'gtm-sec\\'},[',\n'      mk(\\'div\\',{\\'class\\':\\'gtm-sec-title\\',text:\\'字体\\'}) ,',\n'      row(\\'字体族\\',[',\n'        mk(\\'input\\',{id:\\'gtm-font-family\\',type:\\'text\\',list:\\'gtm-font-list\\',placeholder:\\'跟随客户端默认\\',maxlength:\\'80\\'}) ,',\n'        mk(\\'datalist\\',{id:\\'gtm-font-list\\'},[\\'Microsoft YaHei\\',\\'DengXian\\',\\'SimHei\\',\\'SimSun\\',\\'KaiTi\\',\\'Segoe UI\\',\\'Noto Sans SC\\',\\'Source Han Sans SC\\'].map(function(f){return mk(\\'option\\',{value:f});}))',\n'      ]) ,',\n'      row(\\'字号\\', [mk(\\'input\\',{id:\\'gtm-font-size\\',type:\\'range\\',min:\\'80\\',max:\\'130\\',step:\\'5\\'}) ,mk(\\'span\\',{id:\\'gtm-font-size-val\\',\\'class\\':\\'gtm-val\\'})]) ,',\n'      row(\\'行高\\', [mk(\\'input\\',{id:\\'gtm-font-line\\',type:\\'range\\',min:\\'1\\',max:\\'2.2\\',step:\\'0.05\\'}) ,mk(\\'span\\',{id:\\'gtm-font-line-val\\',\\'class\\':\\'gtm-val\\'})])',\n']));',\n'    if(CH.background)kids.push(mk(\\'div\\',{\\'class\\':\\'gtm-sec\\'},[',\n'      mk(\\'div\\',{\\'class\\':\\'gtm-sec-title\\',text:\\'背景图片\\'}) ,',\n'      mk(\\'div\\',{\\'class\\':\\'gtm-actions\\'},[',\n'        mk(\\'button\\',{type:\\'button\\',id:\\'gtm-bg-pick\\',\\'class\\':\\'gtm-btn\\',text:\\'选择图片\\'}) ,',\n'        mk(\\'button\\',{type:\\'button\\',id:\\'gtm-bg-clear\\',\\'class\\':\\'gtm-btn\\',text:\\'清除背景\\'})',\n'      ]) ,',\n'      mk(\\'input\\',{id:\\'gtm-bg-file\\',type:\\'file\\',accept:\\'image/*\\',style:\\'display:none\\'}) ,',\n'      mk(\\'div\\',{id:\\'gtm-bg-name\\',\\'class\\':\\'gtm-bgname\\',text:\\'未设置背景图\\'}) ,',\n'      row(\\'透明度\\', [mk(\\'input\\',{id:\\'gtm-bg-opacity\\',type:\\'range\\',min:\\'0\\',max:\\'100\\',step:\\'1\\'}) ,mk(\\'span\\',{id:\\'gtm-bg-opacity-val\\',\\'class\\':\\'gtm-val\\'})]) ,',\n'      row(\\'模糊\\', [mk(\\'input\\',{id:\\'gtm-bg-blur\\',type:\\'range\\',min:\\'0\\',max:\\'20\\',step:\\'1\\'}) ,mk(\\'span\\',{id:\\'gtm-bg-blur-val\\',\\'class\\':\\'gtm-val\\'})]) ,',\n'      row(\\'显示方式\\', [mk(\\'select\\',{id:\\'gtm-bg-fit\\'},[mk(\\'option\\',{value:\\'cover\\',text:\\'铺满\\'}) ,mk(\\'option\\',{value:\\'contain\\',text:\\'适应\\'})])])',\n']));',\n'    if(CH.restore)kids.push(mk(\\'button\\',{id:\\'gemini-theme-restore\\',type:\\'button\\',text:\\'一键恢复原版\\'}));',\n'    var box=mk(\\'div\\',{\\'class\\':\\'gtm-box\\'},kids);',\n'    panel.appendChild(box);',\n'    var toastEl=document.createElement(\\'div\\');toastEl.id=\\'gemini-theme-toast\\';panel.appendChild(toastEl);',\n'    document.body.appendChild(panel);',\n'    var grid=box.querySelector(\\'.gtm-grid\\');',\n'    if(grid){for(var k in themes){',\n'      var card=document.createElement(\\'div\\');card.className=\\'gtm-card\\';card.setAttribute(\\'data-t\\',k);',\n'      var sw=document.createElement(\\'div\\');sw.className=\\'gtm-sw\\';sw.style.background=themes[k].swatch;',\n'      var lb=document.createElement(\\'div\\');lb.className=\\'gtm-lb\\';lb.textContent=themes[k].label;',\n'      card.appendChild(sw);card.appendChild(lb);grid.appendChild(card);',\n'    }}',\n'    syncPanel();',\n'    panel.addEventListener(\\'click\\',function(e){',\n'      var c=e.target&&e.target.closest?e.target.closest(\\'.gtm-card\\'):null;',\n'      if(c){var k=c.getAttribute(\\'data-t\\');var t=themes[k];if(!t)return;st.textContent=pickCss(k);window.__geminiThemePersist=k;renderCustomCss();mark();toast(\\'已切换到 \\'+t.label);return;}',\n'      var id=e.target&&e.target.id;',\n'      if(id===\\'gemini-theme-restore\\'){window.__geminiRestoreRequest=1;toast(\\'已恢复原版文件, 重启 Gemini 生效\\');return;}',\n'      if(id===\\'gtm-bg-pick\\'){var fi=document.getElementById(\\'gtm-bg-file\\');if(fi)fi.click();return;}',\n'      if(id===\\'gtm-bg-clear\\'){',\n'        window.__geminiBgPending=null;window.__geminiBgData=null;',\n'        var s=window.__geminiSettings;s.background.enabled=false;s.background.mime=\\'\\';s.background.name=\\'\\';',\n'        renderCustomCss();syncPanel();toast(\\'已清除背景图片\\');return;',\n'      }',\n'      if(e.target===panel)panel.classList.remove(\\'open\\');',\n'    });',\n'    panel.addEventListener(\\'input\\',function(e){',\n'      var id=e.target&&e.target.id;if(!id)return;',\n'      var s=window.__geminiSettings;var v=e.target.value;',\n'      if(id===\\'gtm-font-family\\'){s.font.family=v;renderCustomCss();}',\n'      else if(id===\\'gtm-font-size\\'){var el=document.getElementById(\\'gtm-font-size-val\\');if(el)el.textContent=v+\\'%\\';}',\n'      else if(id===\\'gtm-font-line\\'){s.font.lineHeight=Math.round((+v)*100)/100;renderCustomCss();var el2=document.getElementById(\\'gtm-font-line-val\\');if(el2)el2.textContent=(+s.font.lineHeight).toFixed(2);}',\n'      else if(id===\\'gtm-bg-opacity\\'){s.background.opacity=Math.round(+v);renderCustomCss();var el3=document.getElementById(\\'gtm-bg-opacity-val\\');if(el3)el3.textContent=s.background.opacity+\\'%\\';}',\n'      else if(id===\\'gtm-bg-blur\\'){s.background.blur=Math.round((+v)*10)/10;renderCustomCss();var el4=document.getElementById(\\'gtm-bg-blur-val\\');if(el4)el4.textContent=s.background.blur+\\'px\\';}',\n'    });',\n'    panel.addEventListener(\\'change\\',function(e){',\n'      var id=e.target&&e.target.id;if(!id)return;',\n'      var s=window.__geminiSettings;',\n'      if(id===\\'gtm-font-size\\'){s.font.size=Math.round(+e.target.value);var el=document.getElementById(\\'gtm-font-size-val\\');if(el)el.textContent=s.font.size+\\'%\\';}',\n'      else if(id===\\'gtm-bg-fit\\'){s.background.fit=e.target.value===\\'contain\\'?\\'contain\\':\\'cover\\';renderCustomCss();}',\n'      else if(id===\\'gtm-bg-file\\'){var f=e.target.files&&e.target.files[0];if(f)handleImageFile(f);e.target.value=\\'\\';}',\n'    });',\n'    panel.addEventListener(\\'dragover\\',function(e){e.preventDefault();});',\n'    panel.addEventListener(\\'drop\\',function(e){e.preventDefault();var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)handleImageFile(f);});',\n'    function mark(){var cards=panel.querySelectorAll(\\'.gtm-card\\');for(var i=0;i<cards.length;i++){cards[i].classList.toggle(\\'gtm-on\\',cards[i].getAttribute(\\'data-t\\')===window.__geminiThemePersist);}}',\n'    window.__geminiApplyTheme=function(k){var t=themes[k];if(!t)return;st.textContent=pickCss(k);window.__geminiThemePersist=k;renderCustomCss();mark();};',\n'    window.__geminiApplySettings=function(s,bgData){',\n'      if(arguments.length>1)window.__geminiBgData=bgData||null;',\n'      window.__geminiSettings=mergeSettings(s);',\n'      renderCustomCss();syncPanel();',\n'    };',\n'    function toast(msg){var t=document.getElementById(\\'gemini-theme-toast\\');t.textContent=msg;t.classList.add(\\'show\\');setTimeout(function(){t.classList.remove(\\'show\\');},2400);}',\n'    window.__geminiToast=toast;',\n'    mark();',\n'    window.__geminiUIBuilt=true;',\n'  }catch(e){window.__geminiUIError=(e&&e.message?e.message:String(e))+\\' @@ \\'+((e&&e.stack)||\\'\\').split(String.fromCharCode(10)).slice(1,4).join(\\' >> \\');}',\n'}',\n'if(document.body){boot();}else{var iv=setInterval(function(){if(document.body){clearInterval(iv);boot();}},300);}',\n].join(String.fromCharCode(10));\n\nreturn  { UI_PANEL };\n})();\nvar UI_PANEL=__m_rp.UI_PANEL;\nvar __m_renderer = (function(){\n// 渲染端 payload 拼装：core + mergeSettings(SSOT 生成) + panel 拼成 IIFE 源码。\n// 旧版 UI_BODY 是手抄双引号转义串；现在直接拼接，参数走 JSON.stringify，无需手工转义。\n\nconst NL = String.fromCharCode(10);\n\nfunction buildPayload(css, themes, chromeCss, settings, bgData) {\n  var body = UI_CORE + NL + buildMergeSource() + NL + UI_PANEL;\n  return '(function(css,themes,CHROME_CSS,INITIAL_SETTINGS,INITIAL_BG_DATA){' + NL +\n    body + NL +\n    '})(' + JSON.stringify(css || '') + ',' + JSON.stringify(themes || {}) + ',' +\n    JSON.stringify(chromeCss || '') + ',' + JSON.stringify(settings || null) + ',' +\n    JSON.stringify(bgData || null) + ')';\n}\n\nreturn  { buildPayload };\n})();\nvar buildPayload=__m_renderer.buildPayload;\nvar __m_bridge = (function(){\n// 主进程桥：设置读写(SSOT)、背景图持久化、zoom、nativeTheme 同步、CSS 读取、\n// chrome 注入、DOM 探针、一键恢复、poll 双向同步、wc 生命周期挂钩。\nconst fs = require('fs');\n\nconst NL = String.fromCharCode(10);\nconst THEMES = buildThemeRegistry();\nlet nativeTheme = null;\ntry { nativeTheme = require('electron').nativeTheme; } catch (_) {}\n\nfunction readSettingsRaw() { try { return fs.readFileSync(SETTINGS_PATH, 'utf8'); } catch (_) { return ''; } }\nfunction readSettings() { try { return normalizeSettings(JSON.parse(readSettingsRaw() || '{}')); } catch (_) { return normalizeSettings({}); } }\nfunction writeSettings(s) {\n  var ns = normalizeSettings(s);\n  var raw = JSON.stringify(ns, null, 2) + NL;\n  try { fs.writeFileSync(SETTINGS_PATH, raw, 'utf8'); } catch (e) { log('write settings error ' + e.message); }\n  return raw;\n}\n\nfunction bgStamp() { try { var st = fs.statSync(BG_PATH); return st.size + ':' + Math.round(st.mtimeMs); } catch (_) { return ''; } }\nfunction readBgData() {\n  try {\n    var s = readSettings();\n    if (!s.background.enabled || !s.background.mime) return null;\n    var buf = fs.readFileSync(BG_PATH);\n    return 'data:' + s.background.mime + ';base64,' + buf.toString('base64');\n  } catch (_) { return null; }\n}\nfunction saveBgPending(p) {\n  try {\n    if (!p || typeof p.dataUrl !== 'string') return '';\n    var m = p.dataUrl.match(/^data:(image\\/[a-z+.-]+);base64,([\\s\\S]+)$/);\n    if (!m) return '';\n    if (!MIME_RE.test(m[1])) return '';\n    var buf = Buffer.from(m[2], 'base64');\n    if (buf.length < 32 || buf.length > 30 * 1024 * 1024) return '';\n    fs.writeFileSync(BG_PATH, buf);\n    return m[1];\n  } catch (e) { log('save bg error ' + e.message); return ''; }\n}\n\n// 按主题同步标题栏/系统外观: 深色主题 dark, paper light（网页明暗由渲染端自适应反色）\nfunction syncNativeTheme(name) {\n  try {\n    var t = THEMES[name];\n    if (!t || !nativeTheme) return;\n    var want = t.dark ? 'dark' : 'light';\n    if (nativeTheme.themeSource !== want) nativeTheme.themeSource = want;\n  } catch (_) {}\n}\n\nfunction readCss() { try { return fs.readFileSync(CSS_PATH, 'utf8'); } catch (_) { return ''; } }\n\nfunction applyZoom(wc, settings) {\n  try {\n    if (!wc || !wc.setZoomFactor) return;\n    var f = Math.max(0.8, Math.min(1.3, (settings && settings.font ? settings.font.size : 100) / 100));\n    if (wc.__customUIZoom !== f) { wc.__customUIZoom = f; wc.setZoomFactor(f); }\n  } catch (e) { log('zoom error ' + e.message); }\n}\n\nfunction buildChrome(wc) {\n  var payload = buildPayload(readCss(), THEMES, CHROME_CSS, readSettings(), readBgData());\n  wc.__customUISettingsRaw = readSettingsRaw();\n  wc.__customUIBgStamp = bgStamp();\n  wc.__customUIBgData = readBgData();\n  wc.executeJavaScript(payload).catch(function (e) { log('chrome error ' + e.message); });\n}\n\n// 一次性 DOM 探针（诊断用）：body 结构 / 背景 / 按钮命中 / 大块不透明元素清单\nfunction probeDom(wc) {\n  wc.executeJavaScript(\"(function(){try{\" +\n    \"var out=[];var b=document.body;if(!b)return 'no body';\" +\n    \"var kids=b.children;out.push('body children: '+kids.length);\" +\n    \"for(var i=0;i<Math.min(kids.length,30);i++){var e=kids[i];out.push(' - '+e.tagName+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(' ').slice(0,4).join('.'):''));}\" +\n    \"var cs=getComputedStyle(b);out.push('body bg: '+cs.backgroundColor+' | img: '+cs.backgroundImage.slice(0,90));\" +\n    \"var hs=getComputedStyle(document.documentElement);out.push('html bg: '+hs.backgroundColor+' filter: '+hs.filter);\" +\n    \"var sn=document.querySelector('bard-sidenav');if(sn){out.push('sidenav bg: '+getComputedStyle(sn).backgroundColor);}\" +\n    \"out.push('html rect h: '+Math.round(document.documentElement.getBoundingClientRect().height)+' body scrollH: '+b.scrollHeight+' innerH: '+window.innerHeight+' innerW: '+window.innerWidth);\" +\n    \"var gb=document.getElementById('gemini-theme-btn');if(gb){var gr=gb.getBoundingClientRect();var gc=getComputedStyle(gb);out.push('btn rect: '+Math.round(gr.left)+','+Math.round(gr.top)+' '+Math.round(gr.width)+'x'+Math.round(gr.height)+' pos:'+gc.position+' disp:'+gc.display+' z:'+gc.zIndex+' bg:'+gc.backgroundColor);var ef=document.elementFromPoint(window.innerWidth-40,window.innerHeight-40);out.push('elementFromPoint(bottom-right): '+(ef?ef.tagName+(ef.id?'#'+ef.id:''):'null'));}else{out.push('btn: MISSING');}\" +\n    \"var all=document.querySelectorAll('*');var opaque=[];\" +\n    \"for(var i=0;i<all.length&&i<5000;i++){var e2=all[i];var r=e2.getBoundingClientRect();if(r.width>300&&r.height>200){var c=getComputedStyle(e2);var bg=c.backgroundColor;if(bg&&bg!=='rgba(0, 0, 0, 0)'&&bg!=='transparent'){opaque.push(e2.tagName+(e2.id?'#'+e2.id:'')+'='+bg);}}}\" +\n    \"out.push('large opaque ('+opaque.length+'): '+opaque.slice(0,25).join(' | '));\" +\n    \"return out.join(' || ');}catch(e){return 'probe error '+e.message;}})()\")\n    .then(function (r) { log('DOM PROBE: ' + r); })\n    .catch(function (e) { log('probe error ' + e.message); });\n}\n\nfunction doRestore(wc) {\n  try {\n    try { wc.setZoomFactor(1); } catch (_) {}\n    var asar = APPDIR + '/resources/app.asar';\n    var asarOrig = APPDIR + '/resources/app.asar.orig';\n    var exe = APPDIR + '/Gemini.exe';\n    var exeOrig = APPDIR + '/Gemini.exe.orig';\n    var msg = '';\n    if (fs.existsSync(asarOrig)) { fs.copyFileSync(asarOrig, asar); msg = 'asar 已还原'; }\n    if (fs.existsSync(exeOrig)) {\n      try { fs.renameSync(exe, exe + '.restored-' + Date.now()); } catch (_) {}\n      fs.copyFileSync(exeOrig, exe); msg += ' exe 已还原(fuse 恢复开启)';\n    }\n    log('in-app restore: ' + msg);\n    wc.executeJavaScript(\"(function(){if(window.__geminiToast)window.__geminiToast('已恢复原版, 重启 Gemini 生效');})()\").catch(function () {});\n  } catch (e) { log('restore error ' + e.message); }\n}\n\n// poll 1500ms 双向同步：磁盘→页面（css/设置/背景变更实时套用），页面→磁盘（设置/主题/背景图/恢复请求收割落盘）\nfunction poll(wc) {\n  setInterval(function () {\n    try {\n      if (wc.isDestroyed && wc.isDestroyed()) return;\n      // CLI 切主题 (custom-ui.css 变化) 实时套用到已打开窗口\n      try {\n        var fc = readCss();\n        if (wc.__customUIFileCss === undefined) { wc.__customUIFileCss = fc; }\n        else if (fc !== wc.__customUIFileCss) {\n          wc.__customUIFileCss = fc;\n          var mm = fc.match(/THEME: *([a-z-]+)/);\n          if (mm && THEMES[mm[1]]) {\n            wc.__customUILastTheme = mm[1];\n            syncNativeTheme(mm[1]);\n            wc.executeJavaScript('window.__geminiApplyTheme&&window.__geminiApplyTheme(' + JSON.stringify(mm[1]) + ')').catch(function () {});\n          }\n        }\n      } catch (_) {}\n      // CLI 修改字体/背景设置 实时套用到已打开窗口\n      var externalSettingsApplied = false;\n      try {\n        var raw = readSettingsRaw();\n        var stamp = bgStamp();\n        var cfgChanged = (raw !== wc.__customUISettingsRaw);\n        var bgChanged = (stamp !== wc.__customUIBgStamp);\n        if (cfgChanged || bgChanged) {\n          var ns = readSettings();\n          if (bgChanged || wc.__customUIBgData === undefined) wc.__customUIBgData = readBgData();\n          wc.__customUISettingsRaw = raw;\n          wc.__customUIBgStamp = stamp;\n          externalSettingsApplied = true;\n          applyZoom(wc, ns);\n          wc.executeJavaScript('window.__geminiApplySettings&&window.__geminiApplySettings(' + JSON.stringify(ns) + ',' + JSON.stringify(wc.__customUIBgData || null) + ')').catch(function () {});\n        }\n      } catch (_) {}\n      // cmd 后门：custom-ui-cmd.json 内容作为 JS 表达式直打渲染进程（驱动真实事件 handler，一次性执行后删除）\n      try {\n        if (fs.existsSync(CMD_PATH)) {\n          var cmdSrc = fs.readFileSync(CMD_PATH, 'utf8');\n          if (cmdSrc && cmdSrc !== wc.__customUICmdRaw) {\n            wc.__customUICmdRaw = cmdSrc;\n            try { fs.unlinkSync(CMD_PATH); } catch (_) {}\n            var cmdJs = '(function(){try{var r=(' + cmdSrc + ');return \"OK \" + (typeof r===\"string\"?r:JSON.stringify(r));}catch(e){return \"ERR \" + e.message;}})()';\n            wc.executeJavaScript(cmdJs)\n              .then(function (res) { log('cmd exec wc=' + wc.id + ' ' + res); })\n              .catch(function (e) { log('cmd exec error wc=' + wc.id + ' ' + e.message); });\n          }\n        }\n      } catch (_) {}\n      // 状态回捞：页面侧 __gemini* 全局 → 落盘\n      wc.executeJavaScript(\"(function(){var err=window.__geminiUIError||null;window.__geminiUIError=null;var fe=document.getElementById('gtm-font-family');var af=false;try{af=!!(fe&&fe.matches&&fe.matches(':-webkit-autofill'));}catch(_){}return JSON.stringify({theme:window.__geminiThemePersist||null,restore:window.__geminiRestoreRequest||0,err:err,w:window.innerWidth,h:window.innerHeight,href:location.href,btn:!!document.getElementById('gemini-theme-btn'),ps:!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches),fontVal:fe?fe.value:null,af:af,active:(document.activeElement&&document.activeElement.id)||'',settings:window.__geminiSettings||null,bgPending:window.__geminiBgPending||null});})()\")\n        .then(function (res) {\n          if (!res) return;\n          var st; try { st = JSON.parse(res); } catch (_) { return; }\n          var v = st.w + 'x' + st.h + ' btn=' + st.btn + ' dark=' + st.ps;\n          if (wc.__v !== v) { wc.__v = v; log('viewport wc=' + wc.id + ' ' + v + ' ' + st.href); }\n          if (st.err) log('UI boot error: ' + st.err);\n          if (st.bgPending) {\n            var p = st.bgPending;\n            var pm = saveBgPending(p);\n            if (pm) {\n              var cur = readSettings();\n              cur.background.enabled = true; cur.background.mime = pm; cur.background.name = cleanText(p.name || '', 120);\n              var praw = writeSettings(cur);\n              wc.__customUISettingsRaw = praw;\n              wc.__customUIBgStamp = bgStamp();\n              wc.__customUIBgData = readBgData();\n              log('bg image saved ' + (p.name || '') + ' ' + pm);\n              if (externalSettingsApplied) wc.executeJavaScript('window.__geminiApplySettings&&window.__geminiApplySettings(' + JSON.stringify(cur) + ',' + JSON.stringify(wc.__customUIBgData || null) + ')').catch(function () {});\n              wc.executeJavaScript(\"(function(){if(window.__geminiBgPending&&window.__geminiBgPending.id===\" + JSON.stringify(p.id || '') + \")window.__geminiBgPending=null;})()\").catch(function () {});\n            } else {\n              log('bg image save failed');\n              wc.executeJavaScript(\"(function(){if(window.__geminiBgPending)window.__geminiBgPending=null;if(window.__geminiToast)window.__geminiToast('背景图片保存失败');})()\").catch(function () {});\n            }\n          }\n          if (st.settings && !externalSettingsApplied) {\n            try {\n              var ss = normalizeSettings(st.settings);\n              var ssKey = JSON.stringify(ss);\n              // 多 webview 竞态护栏：仅当本窗口设置相对上次收割真实变化时才落盘，\n              // 防止其他窗口(如 mini/top_bar)的陈旧 __geminiSettings 覆盖刚写入的配置\n              var harvestChanged = (ssKey !== wc.__customUILastHarvest);\n              wc.__customUILastHarvest = ssKey;\n              var cur2 = readSettings();\n              if (harvestChanged && JSON.stringify(ss) !== JSON.stringify(cur2)) {\n                var sraw = writeSettings(ss);\n                wc.__customUISettingsRaw = sraw;\n                if (cur2.background.enabled && !ss.background.enabled) {\n                  try { fs.unlinkSync(BG_PATH); } catch (_) {}\n                  wc.__customUIBgStamp = bgStamp();\n                  wc.__customUIBgData = null;\n                }\n                applyZoom(wc, ss);\n                log('settings persisted wc=' + wc.id + ' font=' + (ss.font.family || 'default') + ',' + ss.font.size + '%,' + ss.font.lineHeight + ' bg=' + (ss.background.enabled ? 'on' : 'off') + ' got=' + JSON.stringify(st.settings && st.settings.font && st.settings.font.family || '') + ' dom=' + JSON.stringify(st.fontVal) + ' af=' + st.af + ' active=' + st.active);\n              }\n            } catch (_) {}\n          }\n          if (st.theme && st.theme !== wc.__customUILastTheme && THEMES[st.theme]) {\n            wc.__customUILastTheme = st.theme;\n            try {\n              var wtxt = '/* THEME: ' + st.theme + ' */' + NL + THEMES[st.theme].css;\n              if (readCss() !== wtxt) fs.writeFileSync(CSS_PATH, wtxt, 'utf8');\n              wc.__customUIFileCss = wtxt;\n              log('theme persisted ' + st.theme);\n            } catch (e) { log('persist error ' + e.message); }\n            syncNativeTheme(st.theme);\n          }\n          if (st.restore && !wc.__customUIRestored) { wc.__customUIRestored = true; doRestore(wc); }\n        }).catch(function () {});\n    } catch (_) {}\n  }, 1500);\n}\n\nfunction applyUI(target) {\n  const wc = target && target.webContents ? target.webContents : target;\n  if (!wc || wc.__customUIHooked) return;\n  wc.__customUIHooked = true;\n  log('hooked wc id=' + wc.id + ' type=' + (wc.getType ? wc.getType() : '?'));\n  wc.on('did-start-navigation', function () { wc.__customUILastCSS = null; wc.__customUIZoom = null; });\n  const apply = function () {\n    try {\n      const u = wc.getURL ? wc.getURL() : '';\n      if (u.indexOf('https://gemini.google.com/') !== 0) return;\n      scheduleClamp(wc);\n      const css = readCss();\n      const settings = readSettings();\n      applyZoom(wc, settings);\n      if (css.trim() && css !== wc.__customUILastCSS) {\n        wc.__customUILastCSS = css;\n        wc.__customUIFileCss = css;\n        const tn = (css.match(/THEME: *([a-z-]+)/) || [])[1] || '';\n        // 用磁盘 css 的 THEME 标记播种 lastTheme：首次 poll 收割时渲染端 theme 与磁盘一致 => 不落盘覆盖\n        if (tn && THEMES[tn]) wc.__customUILastTheme = tn;\n        syncNativeTheme(tn);\n        log('applied ' + css.length + ' chars wc=' + wc.id + ' theme=' + tn);\n      }\n      buildChrome(wc);\n      if (!wc.__customUIProbed) { wc.__customUIProbed = true; probeDom(wc); }\n    } catch (e) { log('apply error ' + e.message); }\n  };\n  wc.on('dom-ready', function () { setTimeout(apply, 0); });\n  wc.on('did-finish-load', apply);\n  wc.on('did-navigate', apply);\n  apply();\n  poll(wc);\n}\n\nfunction patchProto(proto) {\n  var oU = proto.loadURL, oF = proto.loadFile, oG = proto.goto;\n  proto.loadURL = function () { applyUI(this); return oU.apply(this, arguments); };\n  proto.loadFile = function () { applyUI(this); return oF.apply(this, arguments); };\n  if (oG) proto.goto = function () { applyUI(this); return oG.apply(this, arguments); };\n}\n\nreturn  { applyUI, patchProto, readSettings, writeSettings, readSettingsRaw, readBgData, THEMES };\n})();\nlog('hook boot v8');\nvar __el=require('electron');\n__m_bridge.patchProto(__el.BrowserWindow.prototype);\nif(__el.WebContents&&__el.WebContents.prototype)__m_bridge.patchProto(__el.WebContents.prototype);\n__el.app.on('browser-window-created',function(e,win){__m_bridge.applyUI(win);});\n__el.app.on('web-contents-created',function(e,wc){__m_bridge.applyUI(wc);});\nlog('hooks installed');\n}catch(e){__cuBootLog('boot error '+(e&&e.stack||e));}\n})();";
 function buildHook(appName, themes) {
-  return HOOK_START + '\n' + `(function(){
-const fs=require('fs');
-const BS=String.fromCharCode(92);
-const BASE=(process.env.LOCALAPPDATA||'').split(BS).join('/')+'/Google/Gemini';
-const APPDIR=BASE+'/${appName}';
-const CSS_PATH=BASE+'/custom-ui.css';
-const SETTINGS_PATH=BASE+'/custom-ui-settings.json';
-const BG_PATH=BASE+'/custom-ui-bg.img';
-const LOG_PATH=BASE+'/custom-ui.log';
-const THEMES=${JSON.stringify(themePayload())};
-const DEFAULTS=${JSON.stringify(DEFAULT_SETTINGS)};
-const UI_BODY=${JSON.stringify(UI_SOURCE)};
-const CHROME_CSS=${JSON.stringify(CHROME_CSS)};
-const NL=String.fromCharCode(10);
-function log(m){try{fs.appendFileSync(LOG_PATH,new Date().toISOString()+' '+m+NL);}catch(_){}}
-log('hook boot v6');
-try{
-const {app,BrowserWindow,WebContents}=require('electron');
-function num(v,min,max,def){var n=+v;if(!isFinite(n))return def;if(n<min)return min;if(n>max)return max;return n;}
-function cleanText(v,maxLen){return typeof v==='string'?v.replace(/[\\r\\n\\t]/g,' ').trim().slice(0,maxLen):'';}
-function normalizeSettings(s){
-  s=s&&typeof s==='object'?s:{};
-  var f=s.font&&typeof s.font==='object'?s.font:{};
-  var b=s.background&&typeof s.background==='object'?s.background:{};
-  return {
-    font:{family:cleanText(f.family,80),size:Math.round(num(f.size,80,130,DEFAULTS.font.size)),lineHeight:Math.round(num(f.lineHeight,1,2.2,DEFAULTS.font.lineHeight)*100)/100},
-    background:{enabled:!!b.enabled,mime:/^image\\/(png|jpeg|webp|gif|bmp)$/.test(b.mime||'')?b.mime:'',name:cleanText(b.name,120),opacity:Math.round(num(b.opacity,0,100,DEFAULTS.background.opacity)),blur:Math.round(num(b.blur,0,20,DEFAULTS.background.blur)*10)/10,fit:b.fit==='contain'?'contain':'cover'}
-  };
+  return HOOK_START + '\n' + HOOK_BODY.split('"__CU_APPNAME_TOKEN__"').join(JSON.stringify(appName));
 }
-function readSettingsRaw(){try{return fs.readFileSync(SETTINGS_PATH,'utf8');}catch(_){return '';}}
-function readSettings(){try{return normalizeSettings(JSON.parse(readSettingsRaw()||'{}'));}catch(_){return normalizeSettings({});}}
-function writeSettings(s){var ns=normalizeSettings(s);var raw=JSON.stringify(ns,null,2)+NL;try{fs.writeFileSync(SETTINGS_PATH,raw,'utf8');}catch(e){log('write settings error '+e.message);}return raw;}
-function bgStamp(){try{var st=fs.statSync(BG_PATH);return st.size+':'+Math.round(st.mtimeMs);}catch(_){return '';}}
-function readBgData(){
-  try{
-    var s=readSettings();
-    if(!s.background.enabled||!s.background.mime)return null;
-    var buf=fs.readFileSync(BG_PATH);
-    return 'data:'+s.background.mime+';base64,'+buf.toString('base64');
-  }catch(_){return null;}
-}
-function saveBgPending(p){
-  try{
-    if(!p||typeof p.dataUrl!=='string')return '';
-    var m=p.dataUrl.match(/^data:(image\\/[a-z+.-]+);base64,([\\s\\S]+)$/);
-    if(!m)return '';
-    if(!/^image\\/(png|jpeg|webp|gif|bmp)$/.test(m[1]))return '';
-    var buf=Buffer.from(m[2],'base64');
-    if(buf.length<32||buf.length>30*1024*1024)return '';
-    fs.writeFileSync(BG_PATH,buf);
-    return m[1];
-  }catch(e){log('save bg error '+e.message);return '';}
-}
-var nativeTheme=null;try{nativeTheme=require('electron').nativeTheme;}catch(_){}
-// 按主题同步标题栏/系统外观: 深色主题用 dark, paper 用 light (网页本身明暗由渲染端自适应反色处理)
-function syncNativeTheme(name){
-  try{var t=THEMES[name];if(!t||!nativeTheme)return;var want=t.dark?'dark':'light';if(nativeTheme.themeSource!==want)nativeTheme.themeSource=want;}catch(_){}
-}
-function readCss(){try{return fs.readFileSync(CSS_PATH,'utf8');}catch(_){return '';}}
-function applyZoom(wc,settings){
-  try{
-    if(!wc||!wc.setZoomFactor)return;
-    var f=Math.max(0.8,Math.min(1.3,(settings&&settings.font?settings.font.size:100)/100));
-    if(wc.__customUIZoom!==f){wc.__customUIZoom=f;wc.setZoomFactor(f);}
-  }catch(e){log('zoom error '+e.message);}
-}
-function buildChrome(wc){
-  var css=readCss();
-  var settings=readSettings();
-  var raw=readSettingsRaw();
-  var stamp=bgStamp();
-  var bgData=readBgData();
-  wc.__customUISettingsRaw=raw;
-  wc.__customUIBgStamp=stamp;
-  wc.__customUIBgData=bgData;
-  wc.executeJavaScript(UI_BODY+"("+JSON.stringify(css)+","+JSON.stringify(THEMES)+","+JSON.stringify(CHROME_CSS)+","+JSON.stringify(settings)+","+JSON.stringify(bgData)+")")
-    .catch(function(e){log('chrome error '+e.message);});
-}
-function probeDom(wc){
-  wc.executeJavaScript("(function(){try{" +
-    "var out=[];var b=document.body;if(!b)return 'no body';" +
-    "var kids=b.children;out.push('body children: '+kids.length);" +
-    "for(var i=0;i<Math.min(kids.length,30);i++){var e=kids[i];out.push(' - '+e.tagName+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(' ').slice(0,4).join('.'):''));}" +
-    "var cs=getComputedStyle(b);out.push('body bg: '+cs.backgroundColor+' | img: '+cs.backgroundImage.slice(0,90));" +
-    "var hs=getComputedStyle(document.documentElement);out.push('html bg: '+hs.backgroundColor+' filter: '+hs.filter);" +
-    "var sn=document.querySelector('bard-sidenav');if(sn){out.push('sidenav bg: '+getComputedStyle(sn).backgroundColor);}" +
-    "out.push('html rect h: '+Math.round(document.documentElement.getBoundingClientRect().height)+' body scrollH: '+b.scrollHeight+' innerH: '+window.innerHeight+' innerW: '+window.innerWidth);" +
-    "var gb=document.getElementById('gemini-theme-btn');if(gb){var gr=gb.getBoundingClientRect();var gc=getComputedStyle(gb);out.push('btn rect: '+Math.round(gr.left)+','+Math.round(gr.top)+' '+Math.round(gr.width)+'x'+Math.round(gr.height)+' pos:'+gc.position+' disp:'+gc.display+' z:'+gc.zIndex+' bg:'+gc.backgroundColor);var ef=document.elementFromPoint(window.innerWidth-40,window.innerHeight-40);out.push('elementFromPoint(bottom-right): '+(ef?ef.tagName+(ef.id?'#'+ef.id:''):'null'));}else{out.push('btn: MISSING');}" +
-    "var ql=document.querySelector('ql-input-box,.ql-input-box');out.push('ql-input-box: '+(ql?'yes':'no'));" +
-    "var ar=document.querySelector('chat-app-orchestrator');if(ar){var inner=ar.shadowRoot||ar;out.push('app-root '+(ar.shadowRoot?'[shadow]':'[light]')+' bg:'+getComputedStyle(ar).backgroundColor);var ds=inner.querySelectorAll('*');var seen={};var n=0;for(var i2=0;i2<ds.length&&n<40;i2++){var e3=ds[i2];var c3=getComputedStyle(e3);var bg3=c3.backgroundColor;if(bg3&&bg3!=='rgba(0, 0, 0, 0)'){var key=e3.tagName+'|'+bg3;if(!seen[key]){seen[key]=1;out.push(' * '+e3.tagName+(typeof e3.className==='string'&&e3.className.trim()?'.'+e3.className.trim().split(' ')[0]:'')+'='+bg3);n++;}}}}else{out.push('app-root: not found');}" +
-    "var all=document.querySelectorAll('*');var opaque=[];" +
-    "for(var i=0;i<all.length&&i<5000;i++){var e2=all[i];var r=e2.getBoundingClientRect();if(r.width>300&&r.height>200){var c=getComputedStyle(e2);var bg=c.backgroundColor;if(bg&&bg!=='rgba(0, 0, 0, 0)'&&bg!=='transparent'){opaque.push(e2.tagName+(e2.id?'#'+e2.id:'')+'='+bg);}}}" +
-    "out.push('large opaque ('+opaque.length+'): '+opaque.slice(0,25).join(' | '));" +
-    "return out.join(' || ');}catch(e){return 'probe error '+e.message;}})()")
-    .then(function(r){log('DOM PROBE: '+r);})
-    .catch(function(e){log('probe error '+e.message);});
-}
-function doRestore(wc){
-  try{
-    try{wc.setZoomFactor(1);}catch(_){}
-    var asar=APPDIR+'/resources/app.asar';
-    var asarOrig=APPDIR+'/resources/app.asar.orig';
-    var exe=APPDIR+'/Gemini.exe';
-    var exeOrig=APPDIR+'/Gemini.exe.orig';
-    var msg='';
-    if(fs.existsSync(asarOrig)){fs.copyFileSync(asarOrig,asar);msg='asar 已还原';}
-    if(fs.existsSync(exeOrig)){
-      try{fs.renameSync(exe,exe+'.restored-'+Date.now());}catch(_){}
-      fs.copyFileSync(exeOrig,exe);msg+=' exe 已还原(fuse 恢复开启)';
-    }
-    log('in-app restore: '+msg);
-    wc.executeJavaScript("(function(){if(window.__geminiToast)window.__geminiToast('已恢复原版, 重启 Gemini 生效');})()").catch(function(){});
-  }catch(e){log('restore error '+e.message);}
-}
-function poll(wc){
-  setInterval(function(){
-    try{
-      if(wc.isDestroyed&&wc.isDestroyed())return;
-      // CLI 切主题 (custom-ui.css 变化) 实时套用到已打开窗口
-      try{
-        var fc=fs.readFileSync(CSS_PATH,'utf8');
-        if(wc.__customUIFileCss===undefined){wc.__customUIFileCss=fc;}
-        else if(fc!==wc.__customUIFileCss){
-          wc.__customUIFileCss=fc;
-          var mm=fc.match(/THEME: *([a-z-]+)/);
-          if(mm&&THEMES[mm[1]]){syncNativeTheme(mm[1]);wc.executeJavaScript('window.__geminiApplyTheme&&window.__geminiApplyTheme('+JSON.stringify(mm[1])+')').catch(function(){});}
-        }
-      }catch(_){}
-      // CLI 修改字体 / 背景设置 实时套用到已打开窗口
-      var externalSettingsApplied=false;
-      try{
-        var raw=readSettingsRaw();
-        var stamp=bgStamp();
-        var cfgChanged=(raw!==wc.__customUISettingsRaw);
-        var bgChanged=(stamp!==wc.__customUIBgStamp);
-        if(cfgChanged||bgChanged){
-          var ns=readSettings();
-          if(bgChanged||wc.__customUIBgData===undefined)wc.__customUIBgData=readBgData();
-          wc.__customUISettingsRaw=raw;
-          wc.__customUIBgStamp=stamp;
-          externalSettingsApplied=true;
-          applyZoom(wc,ns);
-          wc.executeJavaScript('window.__geminiApplySettings&&window.__geminiApplySettings('+JSON.stringify(ns)+','+JSON.stringify(wc.__customUIBgData||null)+')').catch(function(){});
-        }
-      }catch(_){}
-      wc.executeJavaScript("(function(){var err=window.__geminiUIError||null;window.__geminiUIError=null;return JSON.stringify({theme:window.__geminiThemePersist||null,restore:window.__geminiRestoreRequest||0,err:err,w:window.innerWidth,h:window.innerHeight,href:location.href,btn:!!document.getElementById('gemini-theme-btn'),ps:!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches),settings:window.__geminiSettings||null,bgPending:window.__geminiBgPending||null});})()")
-        .then(function(res){
-          if(!res)return;
-          var st;try{st=JSON.parse(res);}catch(_){return;}
-          var v=st.w+'x'+st.h+' btn='+st.btn+' dark='+st.ps;
-          if(wc.__v!==v){wc.__v=v;log('viewport wc='+wc.id+' '+v+' '+st.href);}
-          if(st.err)log('UI boot error: '+st.err);
-          if(st.bgPending){
-            var p=st.bgPending;
-            var pm=saveBgPending(p);
-            if(pm){
-              var cur=readSettings();
-              cur.background.enabled=true;cur.background.mime=pm;cur.background.name=cleanText(p.name||'',120);
-              var praw=writeSettings(cur);
-              wc.__customUISettingsRaw=praw;
-              wc.__customUIBgStamp=bgStamp();
-              wc.__customUIBgData=readBgData();
-              log('bg image saved '+(p.name||'')+' '+pm);
-              if(externalSettingsApplied)wc.executeJavaScript('window.__geminiApplySettings&&window.__geminiApplySettings('+JSON.stringify(cur)+','+JSON.stringify(wc.__customUIBgData||null)+')').catch(function(){});
-              wc.executeJavaScript("(function(){if(window.__geminiBgPending&&window.__geminiBgPending.id==="+JSON.stringify(p.id||'')+")window.__geminiBgPending=null;})()").catch(function(){});
-            }else{
-              log('bg image save failed');
-              wc.executeJavaScript("(function(){if(window.__geminiBgPending)window.__geminiBgPending=null;if(window.__geminiToast)window.__geminiToast('背景图片保存失败');})()").catch(function(){});
-            }
-          }
-          if(st.settings&&!externalSettingsApplied){
-            try{
-              var ss=normalizeSettings(st.settings);
-              var cur2=readSettings();
-              if(JSON.stringify(ss)!==JSON.stringify(cur2)){
-                var sraw=writeSettings(ss);
-                wc.__customUISettingsRaw=sraw;
-                if(cur2.background.enabled&&!ss.background.enabled){
-                  try{fs.unlinkSync(BG_PATH);}catch(_){}
-                  wc.__customUIBgStamp=bgStamp();
-                  wc.__customUIBgData=null;
-                }
-                applyZoom(wc,ss);
-                log('settings persisted font='+(ss.font.family||'default')+','+ss.font.size+'%,'+ss.font.lineHeight+' bg='+(ss.background.enabled?'on':'off'));
-              }
-            }catch(_){}
-          }
-          if(st.theme&&st.theme!==wc.__customUILastTheme&&THEMES[st.theme]){
-            wc.__customUILastTheme=st.theme;
-            try{var wtxt='/* THEME: '+st.theme+' */'+NL+THEMES[st.theme].css;fs.writeFileSync(CSS_PATH,wtxt,'utf8');wc.__customUIFileCss=wtxt;log('theme persisted '+st.theme);}catch(e){log('persist error '+e.message);}
-            syncNativeTheme(st.theme);
-          }
-          if(st.restore&&!wc.__customUIRestored){wc.__customUIRestored=true;doRestore(wc);}
-        }).catch(function(){});
-    }catch(_){}
-  },1500);
-}
-function findWin(wc){
-  try{
-    const el=require('electron');
-    const b=el.BrowserWindow&&el.BrowserWindow.fromWebContents(wc); if(b&&!b.isDestroyed())return b;
-    const ws=(el.BaseWindow&&el.BaseWindow.getAllWindows)?el.BaseWindow.getAllWindows():[];
-    for(const w of ws){try{const ch=(w.contentView&&w.contentView.children)||[];for(const c of ch){if(c&&c.webContents===wc)return w;}}catch(_){}}
-  }catch(_){}
-  return null;
-}
-function clampWin(w){
-  try{
-    const sc=require('electron').screen; if(!sc){log('clamp no screen');return;} if(w.isDestroyed())return;
-    const b=w.getBounds(); if(!b)return;
-    const wa=sc.getDisplayMatching(b).workArea;
-    let nb={x:b.x,y:b.y,width:b.width,height:b.height};
-    if(nb.width>wa.width)nb.width=wa.width;
-    if(nb.height>wa.height)nb.height=wa.height;
-    if(nb.x<wa.x)nb.x=wa.x;
-    if(nb.y<wa.y)nb.y=wa.y;
-    if(nb.x+nb.width>wa.x+wa.width)nb.x=wa.x+wa.width-nb.width;
-    if(nb.y+nb.height>wa.y+wa.height)nb.y=wa.y+wa.height-nb.height;
-    if(nb.x!==b.x||nb.y!==b.y||nb.width!==b.width||nb.height!==b.height){w.setBounds(nb);log('clamped window '+JSON.stringify(b)+' -> '+JSON.stringify(nb));}
-  }catch(e){log('clamp error '+(e&&e.message||e));}
-}
-function scheduleClamp(wc){
-  if(wc.__customUIClampScheduled)return; wc.__customUIClampScheduled=true;
-  [600,2000,5000].forEach(function(d){setTimeout(function(){try{var w=findWin(wc);if(w)clampWin(w);}catch(_){}},d);});
-}
-function applyUI(target){
-  const wc=target&&target.webContents?target.webContents:target;
-  if(!wc||wc.__customUIHooked)return;
-  wc.__customUIHooked=true;
-  log('hooked wc id='+wc.id+' type='+(wc.getType?wc.getType():'?'));
-  wc.on('did-start-navigation',function(){wc.__customUILastCSS=null;wc.__customUIZoom=null;});
-  const apply=function(){try{
-    const u=wc.getURL?wc.getURL():'';
-    if(u.indexOf('https://gemini.google.com/')!==0)return;
-    scheduleClamp(wc);
-    const css=readCss();
-    const settings=readSettings();
-    applyZoom(wc,settings);
-    if(css.trim()&&css!==wc.__customUILastCSS){
-      wc.__customUILastCSS=css;
-      wc.__customUIFileCss=css;
-      const tn=(css.match(/THEME: *([a-z-]+)/)||[])[1]||'';
-      syncNativeTheme(tn);
-      log('applied '+css.length+' chars wc='+wc.id+' theme='+tn);
-    }
-    buildChrome(wc);
-    if(!wc.__customUIProbed){wc.__customUIProbed=true;probeDom(wc);}
-  }catch(e){log('apply error '+e.message);}};
-  wc.on('dom-ready',function(){setTimeout(apply,0);});
-  wc.on('did-finish-load',apply);
-  wc.on('did-navigate',apply);
-  apply();
-  poll(wc);
-}
-function patchProto(proto){
-  var oU=proto.loadURL,oF=proto.loadFile,oG=proto.goto;
-  proto.loadURL=function(){applyUI(this);return oU.apply(this,arguments);};
-  proto.loadFile=function(){applyUI(this);return oF.apply(this,arguments);};
-  if(oG)proto.goto=function(){applyUI(this);return oG.apply(this,arguments);};
-}
-patchProto(BrowserWindow.prototype);
-if(WebContents&&WebContents.prototype)patchProto(WebContents.prototype);
-app.on('browser-window-created',function(e,win){applyUI(win);});
-app.on('web-contents-created',function(e,wc){applyUI(wc);});
-log('hooks installed');
-}catch(e){log('boot error '+(e&&e.stack||e));}
-})();
-`;
-}
-// ============================ 命令 ============================
+
 function cmdList() {
   console.log('内置主题:');
   for (const [k, t] of Object.entries(THEMES)) console.log('  ' + k.padEnd(12) + t.label);
@@ -1097,6 +545,15 @@ function cmdRestore() {
   console.log('custom-ui.css 保留。重启 Gemini 即为原版。');
 }
 
+function cmdCmd(js) {
+  if (!js || !js.trim()) throw new Error('用法: cmd "<JS 表达式>"');
+  const info = findAppDir();
+  const p = paths(info);
+  fs.writeFileSync(p.cmd, js, 'utf8');
+  console.log('已写入 cmd 后门: ' + p.cmd);
+  console.log('渲染端最迟 1.5s 内执行, 结果见日志 cmd exec 行: ' + p.log);
+}
+
 async function menu() {
   const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
   const ask = q => new Promise(res => rl.question(q, res));
@@ -1141,6 +598,7 @@ try {
   else if (cmd === 'list') cmdList();
   else if (cmd === 'font') cmdFont(process.argv.slice(3));
   else if (cmd === 'bg') cmdBg(process.argv.slice(3));
+  else if (cmd === 'cmd') cmdCmd(process.argv.slice(3).join(' '));
   else menu();
 } catch (e) {
   console.error('错误: ' + e.message);

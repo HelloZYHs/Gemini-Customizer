@@ -36,6 +36,9 @@ gemini-custom.cmd bg blur 6                      # 背景模糊 0-20px
 gemini-custom.cmd bg fit cover                   # 显示方式 cover(铺满) / contain(适应)
 gemini-custom.cmd bg off                         # 清除背景图片
 gemini-custom.cmd bg                             # 查看当前背景配置
+
+# 渲染端命令后门 (诊断 / 自动化)
+gemini-custom.cmd cmd "<JS 表达式>"               # 写入 custom-ui-cmd.json, 客户端 1.5s 内投递到渲染端执行一次, 结果见日志 cmd exec 行
 ```
 
 无参数交互菜单对应新增 `6) 字体设置` 与 `7) 背景图设置`。
@@ -91,9 +94,16 @@ gemini-custom.cmd bg                             # 查看当前背景配置
    主题色经色相矩阵预补偿；图片/视频/画布/面板二次反转还原）。因此无论客户端本身是浅色还是
    深色模式，各主题的特征色都能正确显示。
 4. hook 每 1.5s 轮询页面 `window.__geminiThemePersist` / `__geminiRestoreRequest` /
-   字体与背景设置，持久化选择、执行应用内恢复；同时监听 `custom-ui.css` 与
-   `custom-ui-settings.json` 变化，CLI `theme` / `font` / `bg` 修改后已打开的窗口即时生效。
-5. 首次 install 自动备份 `app.asar.orig` / `Gemini.exe.orig`（已有 `.bak` 则沿用）。
+   字体与背景设置，持久化选择、执行应用内恢复；同时监听 `custom-ui.css`、
+   `custom-ui-settings.json` 与背景图变化，CLI `theme` / `font` / `bg` 修改后已打开的窗口即时生效。
+   回捞带竞态护栏：仅当本窗口设置/主题相对上次真实变化才落盘，并只在磁盘内容不同时写 css，
+   避免 mini / top_bar 等次要 webview 用陈旧状态覆盖刚写入的配置。
+5. `custom-ui-cmd.json` 后门：内容作为 JS 表达式投递到渲染端执行一次后自动删除（用于驱动真实
+   事件 handler 的诊断/自动化），返回值或异常记入日志 `cmd exec wc=<id> OK|ERR ...`。
+6. 首次 install 自动备份 `app.asar.orig` / `Gemini.exe.orig`（已有 `.bak` 则沿用）。
+7. hook v8 由 `custom-ui/` 源码树（11 个模块）程序化生成并内联进单文件交付物：主进程桥、配置
+   schema、主题注册表、渲染端 payload 同源；`normalizeSettings` 与渲染端 `mergeSettings` 共用
+   一份 schema（SSOT），主题 css 由 token 模板生成，`/* THEME: <name> */` 即磁盘主题 SSOT。
 
 ## 注意
 
@@ -102,6 +112,8 @@ gemini-custom.cmd bg                             # 查看当前背景配置
 - 从旧版本工具升级后同样需要重新跑一次 `install`，以更新注入的 hook（字体 / 背景功能依赖新 hook）。
 - `install` / `restore` 会先 taskkill Gemini。
 - 运行日志: `%LOCALAPPDATA%\Google\Gemini\custom-ui.log`。
+- `cmd` 后门写入的 `custom-ui-cmd.json` 会被最先轮询到的渲染进程执行一次并自动删除（多 webview
+  时只执行一次）；表达式需是单个 JS 表达式，例如 `document.title` 或一个 IIFE。
 - 应用内「一键恢复原版」会把正在运行的 `Gemini.exe` 重命名为 `Gemini.exe.restored-<时间戳>`
   再复制回原版（可手动删除该文件释放空间）。
 
