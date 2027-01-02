@@ -1,2 +1,3 @@
 @echo off
-node "%~dp0gemini-custom.js" %*
+set "cucl=%cmdcmdline:"=~q~%"
+node "%~dp0gemini-custom.js"

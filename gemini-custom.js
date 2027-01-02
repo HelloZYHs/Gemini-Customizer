@@ -523,9 +523,10 @@ function cmdInstall() {
   } catch (e) {
     throw new Error('生成的 main.js 语法错误, 已中止安装 (未写入 app.asar): ' + e.message);
   }
+  const oldMainSize = Number(node.size); // rebuildAsar 会就地更新 node.size, 先捕获原值
   const out = rebuildAsar(buf, hdr, dataStart, mainPath, newMain);
   fs.writeFileSync(p.asar, out);
-  console.log('app.asar 重建: ' + out.length + ' bytes (main.js ' + node.size + ' -> ' + newMain.length + ')');
+  console.log('app.asar 重建: ' + out.length + ' bytes (main.js ' + oldMainSize + ' -> ' + newMain.length + ')');
   let theme = currentTheme(p.css);
   if (!theme) { theme = DEFAULT_THEME; writeCss(p.css, theme); }
   if (!fs.existsSync(p.settings)) writeSettings(info, readSettings(info));
@@ -538,11 +539,15 @@ function cmdRestore() {
   const p = paths(info);
   killGemini();
   const done = [];
-  if (fs.existsSync(p.asarOrig)) { fs.copyFileSync(p.asarOrig, p.asar); done.push('app.asar'); }
-  if (fs.existsSync(p.exeOrig)) { fs.copyFileSync(p.exeOrig, p.exe); done.push('Gemini.exe (fuse 恢复 ON)'); }
+  if (fs.existsSync(p.asarOrig)) { fs.copyFileSync(p.asarOrig, p.asar); fs.unlinkSync(p.asarOrig); done.push('app.asar'); }
+  if (fs.existsSync(p.exeOrig)) { fs.copyFileSync(p.exeOrig, p.exe); fs.unlinkSync(p.exeOrig); done.push('Gemini.exe (fuse 恢复 ON)'); }
   if (!done.length) { console.log('没有 .orig 备份可还原'); return; }
-  console.log('已恢复原版: ' + done.join(', '));
-  console.log('custom-ui.css 保留。重启 Gemini 即为原版。');
+  // 清理冗余备份 (.bak-* / .restored-*), 回到零残留态
+  const resDir = info.appDir + '/resources';
+  for (const f of fs.readdirSync(resDir)) if (/^app\.asar\.bak/.test(f)) { try { fs.unlinkSync(resDir + '/' + f); } catch (_) {} }
+  for (const f of fs.readdirSync(info.appDir)) if (/^Gemini\.exe\.(bak|restored-)/.test(f)) { try { fs.unlinkSync(info.appDir + '/' + f); } catch (_) {} }
+  console.log('已恢复原版: ' + done.join(', ') + ' (备份已清理)');
+  console.log('重启 Gemini 即为原版。');
 }
 
 function cmdCmd(js) {
@@ -589,6 +594,26 @@ async function menu() {
   rl.close();
 }
 
+// batch 层 (gemini-custom.cmd) 把原始 cmdcmdline 经环境变量 cucl 交给 node:
+// cmd.exe 解析批处理命令行时, 未加引号的参数里 > 会被当重定向操作符 ((()=>({x:1}))() 在 = 处截断),
+// %cmdcmdline% 是解析前的原文, 由 node 自行做引号感知切分, 彻底绕过 cmd 的二次解析。
+if (process.env.cucl) {
+  // batch 层已把 cmdcmdline 里的 " 替换成 ~q~ (避免引号奇偶性破坏 set 行的保护), 此处还原
+  var cuRaw = process.env.cucl.split('~q~').join('"');
+  var cuBn = 'gemini-custom.cmd';
+  var cuBi = cuRaw.indexOf(cuBn);
+  var cuRest = cuBi >= 0 ? cuRaw.slice(cuBi + cuBn.length) : cuRaw;
+  cuRest = cuRest.replace(/^"\s*/, ''); // 剥离批处理路径的收尾引号 (cmdcmdline 形如 /c ""path" args)
+  var cuArgs = [], cuCur = '', cuInQ = false;
+  for (var cuI = 0; cuI < cuRest.length; cuI++) {
+    var cuC = cuRest[cuI];
+    if (cuC === '"') { cuInQ = !cuInQ; continue; }
+    if (!cuInQ && (cuC === ' ' || cuC === '\t')) { if (cuCur) { cuArgs.push(cuCur); cuCur = ''; } continue; }
+    cuCur += cuC;
+  }
+  if (cuCur) cuArgs.push(cuCur);
+  process.argv = process.argv.slice(0, 2).concat(cuArgs);
+}
 const cmd = process.argv[2];
 try {
   if (cmd === 'install') cmdInstall();
